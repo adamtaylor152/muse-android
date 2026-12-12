@@ -409,8 +409,61 @@ private fun LibraryTab(appState: Muse360AppState, ui: Muse360UiState, onSelect: 
 @Composable
 private fun WorkDetailScreen(appState: Muse360AppState, ui: Muse360UiState, entry: LibraryEntry, onBack: () -> Unit) {
     var monitored by remember(entry.id) { mutableStateOf(entry.monitored) }
+    var showReleases by remember(entry.id) { mutableStateOf(false) }
+    var showReportIssue by remember(entry.id) { mutableStateOf(false) }
+    var issueKind by remember(entry.id) { mutableStateOf("video") }
+    var issueMessage by remember(entry.id) { mutableStateOf("") }
+    var acceptedOnly by remember(entry.id) { mutableStateOf(false) }
+
     LaunchedEffect(entry.id) { appState.loadWorkDetail(entry.id) }
     val detail = ui.selectedWorkDetail
+
+    if (showReleases) {
+        LaunchedEffect(entry.id) { appState.loadInteractiveReleases(entry.id) }
+        val list = if (acceptedOnly) ui.interactiveReleases.filter { it.accepted } else ui.interactiveReleases
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().background(Muse360Colors.BgBase).statusBarsPadding(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { showReleases = false }) { Text("Back") }
+                    Text("Interactive Search", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    OutlinedButton(onClick = { appState.loadInteractiveReleases(entry.id, fresh = true) }) { Text("Fresh") }
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Accepted only", color = Color.White, fontSize = 13.sp)
+                    Switch(checked = acceptedOnly, onCheckedChange = { acceptedOnly = it })
+                }
+            }
+            if (ui.loadingReleases) {
+                item { CircularProgressIndicator() }
+            }
+            items(list, key = { "${it.rank}-${it.release.title}" }) { dec ->
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("#${dec.rank} ${dec.release.title}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(
+                        dec.verdict,
+                        color = if (dec.accepted) Muse360Colors.Success else Muse360Colors.Warning,
+                        fontSize = 11.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { appState.grabRelease(entry.id, dec) }) { Text("Grab", fontSize = 12.sp) }
+                        OutlinedButton(onClick = { appState.blocklistRelease(entry.id, dec) }) {
+                            Text("Blocklist", color = Muse360Colors.Danger, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Muse360Colors.BgBase).statusBarsPadding(),
@@ -442,11 +495,50 @@ private fun WorkDetailScreen(appState: Muse360AppState, ui: Muse360UiState, entr
             }
         }
         item {
-            Button(
-                onClick = { appState.searchWorkIndexers(entry.id, entry.title) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Search Indexers Now", fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { appState.searchWorkIndexers(entry.id, entry.title) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Search Indexers Now", fontWeight = FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showReleases = true }, modifier = Modifier.weight(1f)) {
+                        Text("Interactive Search", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { showReportIssue = !showReportIssue }, modifier = Modifier.weight(1f)) {
+                        Text("Report Issue", color = Muse360Colors.Warning, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        if (showReportIssue) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Report Media Issue", color = Muse360Colors.Warning, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf("video", "audio", "subtitles", "wrong", "other")) { k ->
+                            FilterChip(selected = issueKind == k, onClick = { issueKind = k }, label = { Text(k) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = issueMessage,
+                        onValueChange = { issueMessage = it },
+                        placeholder = { Text("Describe the issue") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            appState.reportIssue(entry.id, issueKind, issueMessage)
+                            issueMessage = ""
+                            showReportIssue = false
+                        },
+                        enabled = issueMessage.isNotBlank(),
+                    ) { Text("Submit Issue") }
+                }
             }
         }
         (detail?.overview ?: entry.overview)?.takeIf { it.isNotBlank() }?.let { ov ->
@@ -551,49 +643,98 @@ private fun ActivityCalendarTab(appState: Muse360AppState, ui: Muse360UiState) {
     var tab by remember { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Activity & Calendar", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Queue (${ui.queue.size})") })
-            FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Calendar (${ui.calendar.size})") })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Queue (${ui.queue.size})") }) }
+            item { FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Calendar (${ui.calendar.size})") }) }
+            item { FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("Radar (${ui.releaseRadar.size})") }) }
+            item { FilterChip(selected = tab == 3, onClick = { tab = 3 }, label = { Text("Issues (${ui.issues.count { it.status == "open" }})") }) }
         }
-        if (tab == 0) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ui.queue, key = { it.id }) { item ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("${(item.progress * 100).toInt()}%", color = Muse360Colors.MoviesCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                        LinearProgressIndicator(progress = { item.progress.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { appState.retryQueueItem(item) }) { Text("Retry", fontSize = 12.sp) }
-                            OutlinedButton(onClick = { appState.removeQueueItem(item) }) { Text("Remove", color = Muse360Colors.Danger, fontSize = 12.sp) }
+        when (tab) {
+            0 -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ui.queue, key = { it.id }) { item ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("${(item.progress * 100).toInt()}%", color = Muse360Colors.MoviesCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            LinearProgressIndicator(progress = { item.progress.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { appState.retryQueueItem(item) }) { Text("Retry", fontSize = 12.sp) }
+                                OutlinedButton(onClick = { appState.removeQueueItem(item) }) { Text("Remove", color = Muse360Colors.Danger, fontSize = 12.sp) }
+                            }
                         }
                     }
                 }
             }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ui.calendar, key = { it.id }) { entry ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.seriesTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            1 -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ui.calendar, key = { it.id }) { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.seriesTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(
+                                    listOfNotNull(entry.episodeCode, entry.title, entry.airDate).joinToString(" · "),
+                                    color = Muse360Colors.SecondaryText,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (entry.hasFile) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Available", tint = Muse360Colors.Success)
+                            }
+                        }
+                    }
+                }
+            }
+            2 -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ui.releaseRadar, key = { it.tmdbId }) { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(entry.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("${entry.nextKind.uppercase()} · ${entry.nextDate}", color = Muse360Colors.MoviesCyan, fontSize = 12.sp)
+                            }
                             Text(
-                                listOfNotNull(entry.episodeCode, entry.title, entry.airDate).joinToString(" · "),
-                                color = Muse360Colors.SecondaryText,
+                                if (entry.daysUntil <= 0) "Out" else "in ${entry.daysUntil}d",
+                                color = if (entry.hasFile) Muse360Colors.Success else Muse360Colors.Warning,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (entry.hasFile) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Available", tint = Muse360Colors.Success)
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ui.issues, key = { it.id }) { issue ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(issue.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(issue.kind.uppercase(), color = Muse360Colors.Warning, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                            Text(issue.message, color = Muse360Colors.SecondaryText, fontSize = 12.sp)
+                            if (issue.status == "open") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { appState.replaceIssue(issue) }) { Text("Replace", fontSize = 12.sp) }
+                                    Button(onClick = { appState.resolveIssue(issue) }) { Text("Resolve", fontSize = 12.sp) }
+                                }
+                            }
                         }
                     }
                 }
