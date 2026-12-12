@@ -284,6 +284,12 @@ private fun MainTabsScreen(appState: Muse360AppState, ui: Muse360UiState) {
 
 @Composable
 private fun HomeCinemaTab(appState: Muse360AppState, ui: Muse360UiState, onSelect: (LibraryEntry) -> Unit) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            appState.refreshNowPlaying()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(16.dp),

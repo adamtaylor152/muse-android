@@ -482,6 +482,14 @@ class Muse360AppState(private val appContext: Context) {
         }
     }
 
+    fun refreshNowPlaying() {
+        if (!_uiState.value.isSignedIn) return
+        scope.launch {
+            runCatching { apiClient.fetchNowPlaying() }
+                .onSuccess { streams -> _uiState.update { it.copy(nowPlaying = streams) } }
+        }
+    }
+
     fun stopPlayback(session: NowPlayingSessionDto) {
         scope.launch {
             runCatching { apiClient.stopPlaybackSession(session.serverId, session.id, "Stopped from Muse 360 Android") }
