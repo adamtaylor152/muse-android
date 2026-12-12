@@ -3,6 +3,7 @@ package com.muse360.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +17,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         appState = Muse360AppState(applicationContext)
         intent?.dataString?.let { appState.handleIncomingUri(it) }
 
@@ -24,12 +28,23 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = Muse360Colors.MoviesCyan,
+                    onPrimary = Muse360Colors.BgBase,
+                    primaryContainer = Muse360Colors.Elevated,
+                    onPrimaryContainer = Muse360Colors.MoviesCyan,
                     secondary = Muse360Colors.TvIndigo,
+                    onSecondary = Color.White,
+                    secondaryContainer = Muse360Colors.TvIndigo.copy(alpha = 0.22f),
+                    onSecondaryContainer = Muse360Colors.PrimaryText,
                     tertiary = Muse360Colors.MusicViolet,
+                    onTertiary = Color.White,
                     background = Muse360Colors.BgBase,
+                    onBackground = Muse360Colors.PrimaryText,
                     surface = Muse360Colors.Surface,
-                    onBackground = Color.White,
-                    onSurface = Color.White,
+                    onSurface = Muse360Colors.PrimaryText,
+                    surfaceVariant = Muse360Colors.Elevated,
+                    onSurfaceVariant = Muse360Colors.SecondaryText,
+                    outline = Muse360Colors.StrokeStrong,
+                    outlineVariant = Muse360Colors.Stroke,
                 ),
             ) {
                 Muse360RootScreen(appState)

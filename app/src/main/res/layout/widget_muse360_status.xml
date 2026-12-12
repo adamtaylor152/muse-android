@@ -4,25 +4,39 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp"
-    android:background="#0C0C14">
+    android:padding="14dp"
+    android:background="@drawable/bg_widget_muse360">
 
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="muse 360"
-        android:textColor="#64D2FF"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_muse360_launcher" />
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="muse 360"
+            android:textColor="#64D2FF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/widget_queue"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="8dp"
         android:text="Queue Clear"
-        android:textColor="#FFFFFF"
+        android:textColor="#F5F5F7"
         android:textSize="14sp"
         android:textStyle="bold"
         android:maxLines="1" />
@@ -31,9 +45,9 @@
         android:id="@+id/widget_summary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:text="0 drops today · 0 pending requests"
-        android:textColor="#A6A6B8"
+        android:textColor="#9C9CA8"
         android:textSize="11sp"
         android:maxLines="2" />
 </LinearLayout>
