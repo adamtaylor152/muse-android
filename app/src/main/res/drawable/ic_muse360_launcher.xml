@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Cool Obsidian Icon Tile -->
+    <path
+        android:fillColor="#08080E"
+        android:pathData="M22,0 H74 A22,22 0 0 1 96,22 V74 A22,22 0 0 1 74,96 H22 A22,22 0 0 1 0,74 V22 A22,22 0 0 1 22,0 Z" />
+
+    <!-- Subtle inner lens ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#29FFFFFF"
+        android:strokeWidth="2.4"
+        android:pathData="M48,26 A22,22 0 1,1 47.99,26 Z" />
+
+    <!-- Top arc: Movies Cyan (#64D2FF) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#64D2FF"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round"
+        android:pathData="M24.26,25.08 A33,33 0 0,1 71.74,25.08" />
+
+    <!-- Right-bottom arc: TV Indigo (#7D7AFF) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#7D7AFF"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round"
+        android:pathData="M79.72,38.90 A33,33 0 0,1 55.98,80.02" />
+
+    <!-- Left-bottom arc: Music Violet (#BF5AF2) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#BF5AF2"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round"
+        android:pathData="M40.02,80.02 A33,33 0 0,1 16.28,38.90" />
+
+    <!-- Rounded Play Core -->
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M41.5,36.8 C41.5,34.8 43.7,33.6 45.4,34.7 L62.6,45.9 C64.1,46.9 64.1,49.1 62.6,50.1 L45.4,61.3 C43.7,62.4 41.5,61.2 41.5,59.2 Z" />
+</vector>
