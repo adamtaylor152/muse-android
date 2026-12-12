@@ -1,22 +1,28 @@
 package com.muse360.app
 
 import android.content.Context
+import com.muse360.app.model.AppOfflineSnapshot
 import com.muse360.app.model.BackgroundTaskStatusDto
 import com.muse360.app.model.CalendarEntryDto
 import com.muse360.app.model.ConnectionRoute
 import com.muse360.app.model.DroppingTodayReport
 import com.muse360.app.model.LibraryEntry
+import com.muse360.app.model.MediaIssueDto
 import com.muse360.app.model.MediaRequestDto
 import com.muse360.app.model.MuseJson
 import com.muse360.app.model.PairingUriParser
 import com.muse360.app.model.QueueItemDto
+import com.muse360.app.model.ReleaseRadarEntryDto
 import com.muse360.app.model.ServerDiscoveryInfo
 import com.muse360.app.model.StoredServerSession
 import com.muse360.app.model.SystemStatusResponse
 import com.muse360.app.model.TmdbSearchResult
 import com.muse360.app.model.WorkDetailResponse
+import com.muse360.app.model.WorkReleaseDecisionDto
 import com.muse360.app.network.Muse360ApiClient
 import com.muse360.app.network.SessionStore
+import com.muse360.app.widget.Muse360StatusWidget
+import com.muse360.app.widget.Muse360SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
+import java.io.File
 
 data class Muse360UiState(
     val session: StoredServerSession? = null,
@@ -45,14 +52,18 @@ data class Muse360UiState(
     val requests: List<MediaRequestDto> = emptyList(),
     val queue: List<QueueItemDto> = emptyList(),
     val calendar: List<CalendarEntryDto> = emptyList(),
+    val releaseRadar: List<ReleaseRadarEntryDto> = emptyList(),
+    val issues: List<MediaIssueDto> = emptyList(),
     val systemStatus: SystemStatusResponse? = null,
     val selectedWorkDetail: WorkDetailResponse? = null,
+    val interactiveReleases: List<WorkReleaseDecisionDto> = emptyList(),
+    val loadingReleases: Boolean = false,
     val toastMessage: String? = null,
 ) {
     val isSignedIn: Boolean get() = session != null
 }
 
-private class SharedPrefsSessionStore(context: Context) : SessionStore {
+internal class SharedPrefsSessionStore(context: Context) : SessionStore {
     private val prefs = context.getSharedPreferences("muse360_session", Context.MODE_PRIVATE)
 
     override fun load(): StoredServerSession? {
@@ -69,17 +80,43 @@ private class SharedPrefsSessionStore(context: Context) : SessionStore {
     }
 }
 
-class Muse360AppState(context: Context) {
+class Muse360AppState(private val appContext: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val store: SessionStore = SharedPrefsSessionStore(context)
+    private val store: SessionStore = SharedPrefsSessionStore(appContext)
+    private val snapshotFile = File(appContext.cacheDir, "muse360-snapshot.json")
     val apiClient = Muse360ApiClient(store)
 
-    private val _uiState = MutableStateFlow(Muse360UiState(session = store.load()))
+    private val _uiState = MutableStateFlow(buildInitialState())
     val uiState: StateFlow<Muse360UiState> = _uiState.asStateFlow()
 
     init {
         if (_uiState.value.isSignedIn) {
+            Muse360SyncWorker.schedule(appContext)
             refreshAll()
+        }
+    }
+
+    private fun buildInitialState(): Muse360UiState {
+        val session = store.load()
+        val cached = runCatching {
+            if (snapshotFile.exists()) MuseJson.decodeFromString<AppOfflineSnapshot>(snapshotFile.readText()) else null
+        }.getOrNull()
+        return if (cached != null) {
+            Muse360UiState(
+                session = session,
+                totalMovies = cached.totalMovies,
+                totalTvShows = cached.totalTvShows,
+                movies = cached.movies,
+                tvShows = cached.tvShows,
+                queue = cached.queue,
+                calendar = cached.calendar,
+                releaseRadar = cached.releaseRadar,
+                requests = cached.requests,
+                issues = cached.issues,
+                droppingToday = cached.droppingToday,
+            )
+        } else {
+            Muse360UiState(session = session)
         }
     }
 
@@ -106,6 +143,7 @@ class Muse360AppState(context: Context) {
             runCatching { apiClient.login(serverUrl, username, password) }
                 .onSuccess { session ->
                     _uiState.update { it.copy(session = session, isLoading = false) }
+                    Muse360SyncWorker.schedule(appContext)
                     refreshAll()
                 }
                 .onFailure { err ->
@@ -128,6 +166,7 @@ class Muse360AppState(context: Context) {
                             pendingPairingCode = null,
                         )
                     }
+                    Muse360SyncWorker.schedule(appContext)
                     refreshAll()
                 }
                 .onFailure { err ->
@@ -139,6 +178,7 @@ class Muse360AppState(context: Context) {
 
     fun signOut() {
         apiClient.signOut()
+        runCatching { snapshotFile.delete() }
         _uiState.value = Muse360UiState()
     }
 
@@ -150,7 +190,9 @@ class Muse360AppState(context: Context) {
             val tvPage = runCatching { apiClient.fetchLibraryPage("tv") }.getOrNull()
             val queue = runCatching { apiClient.fetchQueue() }.getOrNull()
             val calendar = runCatching { apiClient.fetchCalendar() }.getOrNull()
+            val radar = runCatching { apiClient.fetchReleaseRadar() }.getOrNull()
             val requests = runCatching { apiClient.fetchRequests() }.getOrNull()
+            val issues = runCatching { apiClient.fetchIssues() }.getOrNull()
             val dropping = runCatching { apiClient.fetchDroppingToday() }.getOrNull()
             val trending = runCatching { apiClient.fetchTrending() }.getOrNull()
             val status = runCatching { apiClient.fetchSystemStatus() }.getOrNull()
@@ -165,12 +207,41 @@ class Muse360AppState(context: Context) {
                     totalTvShows = tvPage?.total ?: cur.totalTvShows,
                     queue = queue ?: cur.queue,
                     calendar = calendar ?: cur.calendar,
+                    releaseRadar = radar ?: cur.releaseRadar,
                     requests = requests ?: cur.requests,
+                    issues = issues ?: cur.issues,
                     droppingToday = dropping ?: cur.droppingToday,
                     trending = trending ?: cur.trending,
                     systemStatus = status ?: cur.systemStatus,
                 )
             }
+
+            val latest = _uiState.value
+            runCatching {
+                val snap = AppOfflineSnapshot(
+                    serverName = latest.session?.serverName ?: "Muse 360",
+                    totalMovies = latest.totalMovies,
+                    totalTvShows = latest.totalTvShows,
+                    movies = latest.movies.take(40),
+                    tvShows = latest.tvShows.take(40),
+                    queue = latest.queue,
+                    calendar = latest.calendar,
+                    releaseRadar = latest.releaseRadar,
+                    requests = latest.requests,
+                    issues = latest.issues,
+                    droppingToday = latest.droppingToday,
+                )
+                snapshotFile.writeText(MuseJson.encodeToString(snap))
+            }
+            Muse360StatusWidget.saveAndRefresh(
+                context = appContext,
+                serverName = latest.session?.serverName ?: "Muse 360",
+                activeDownloads = latest.queue.size,
+                topTitle = latest.queue.firstOrNull()?.title,
+                topProgressPct = ((latest.queue.firstOrNull()?.progress ?: 0.0) * 100).toInt(),
+                droppingToday = latest.droppingToday?.total ?: 0,
+                pendingRequests = latest.requests.count { it.status == "pending" },
+            )
         }
     }
 
@@ -179,6 +250,72 @@ class Muse360AppState(context: Context) {
             _uiState.update { it.copy(selectedWorkDetail = null) }
             runCatching { apiClient.fetchWorkDetail(workId) }
                 .onSuccess { detail -> _uiState.update { it.copy(selectedWorkDetail = detail) } }
+        }
+    }
+
+    fun loadInteractiveReleases(workId: String, fresh: Boolean = false) {
+        scope.launch {
+            _uiState.update { it.copy(loadingReleases = true, interactiveReleases = emptyList()) }
+            runCatching { apiClient.fetchWorkReleases(workId, fresh) }
+                .onSuccess { list -> _uiState.update { it.copy(loadingReleases = false, interactiveReleases = list) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(loadingReleases = false) }
+                    showToast(err.message ?: "Indexer search failed")
+                }
+        }
+    }
+
+    fun grabRelease(workId: String, decision: WorkReleaseDecisionDto) {
+        scope.launch {
+            runCatching { apiClient.grabRelease(workId, decision) }
+                .onSuccess {
+                    showToast("Grabbed release for download")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Grab failed") }
+        }
+    }
+
+    fun blocklistRelease(workId: String, decision: WorkReleaseDecisionDto) {
+        scope.launch {
+            runCatching {
+                apiClient.blocklistRelease(workId, decision.release.title, decision.release.guid, "Blocklisted from Muse 360 Android")
+            }
+                .onSuccess { showToast("Blocklisted release") }
+                .onFailure { showToast(it.message ?: "Blocklist failed") }
+        }
+    }
+
+    fun reportIssue(workId: String, kind: String, message: String) {
+        scope.launch {
+            runCatching { apiClient.createIssue(workId, kind, message) }
+                .onSuccess {
+                    showToast("Reported issue")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Report failed") }
+        }
+    }
+
+    fun resolveIssue(issue: MediaIssueDto) {
+        scope.launch {
+            runCatching { apiClient.resolveIssue(issue.id) }
+                .onSuccess {
+                    showToast("Resolved issue for ${issue.title}")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Resolve failed") }
+        }
+    }
+
+    fun replaceIssue(issue: MediaIssueDto) {
+        scope.launch {
+            runCatching { apiClient.replaceIssue(issue.id) }
+                .onSuccess {
+                    showToast("Blocklisted & searching replacement for ${issue.title}")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Replace failed") }
         }
     }
 

@@ -48,6 +48,22 @@ class ProtocolContractTest {
         val dropping = MuseJson.decodeFromString<DroppingTodayReport>(fixtureFile("dropping-today.json").readText())
         assertEquals(2, dropping.total)
         assertTrue(dropping.episodes.first().isSeasonPremiere)
+
+        val releases = MuseJson.decodeFromString<List<WorkReleaseDecisionDto>>(fixtureFile("work-releases.json").readText())
+        assertEquals(2, releases.size)
+        assertTrue(releases[0].accepted)
+        assertEquals("2160p", releases[0].facts?.resolution)
+        assertTrue(releases[1].rejections.contains("dvNoHdr"))
+
+        val radar = MuseJson.decodeFromString<List<ReleaseRadarEntryDto>>(fixtureFile("release-radar.json").readText())
+        assertEquals(1, radar.size)
+        assertEquals("digital", radar[0].nextKind)
+        assertEquals(6, radar[0].daysUntil)
+
+        val issues = MuseJson.decodeFromString<List<MediaIssueDto>>(fixtureFile("issues.json").readText())
+        assertEquals(1, issues.size)
+        assertEquals("subtitles", issues[0].kind)
+        assertEquals("open", issues[0].status)
     }
 
     @Test

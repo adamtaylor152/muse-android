@@ -3,18 +3,22 @@ package com.muse360.app.network
 import com.muse360.app.model.CalendarEntryDto
 import com.muse360.app.model.ConnectionRoute
 import com.muse360.app.model.DroppingTodayReport
+import com.muse360.app.model.IndexerReleaseDto
 import com.muse360.app.model.LibraryPageResponse
+import com.muse360.app.model.MediaIssueDto
 import com.muse360.app.model.MediaRequestDto
 import com.muse360.app.model.MobileAuthSessionResponse
 import com.muse360.app.model.MobileImageCdnConfig
 import com.muse360.app.model.MuseJson
 import com.muse360.app.model.QueueItemDto
+import com.muse360.app.model.ReleaseRadarEntryDto
 import com.muse360.app.model.ServerDiscoveryInfo
 import com.muse360.app.model.StoredServerSession
 import com.muse360.app.model.SystemStatusResponse
 import com.muse360.app.model.TmdbSearchResponse
 import com.muse360.app.model.TmdbSearchResult
 import com.muse360.app.model.WorkDetailResponse
+import com.muse360.app.model.WorkReleaseDecisionDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -280,6 +284,59 @@ class Muse360ApiClient(
 
     suspend fun triggerBackgroundTask(kind: String) {
         request("/api/system/tasks/$kind/run", "POST", "{}")
+    }
+
+    // MARK: - Milestone 2: Interactive Releases, Release Radar & Media Issues
+
+    suspend fun fetchWorkReleases(workId: String, fresh: Boolean = false): List<WorkReleaseDecisionDto> {
+        val qs = if (fresh) "?fresh=1" else ""
+        return MuseJson.decodeFromString(request("/api/works/$workId/releases$qs"))
+    }
+
+    @Serializable
+    private data class GrabBody(
+        val release: IndexerReleaseDto,
+        val unitIds: List<String>? = null,
+        val verdict: String? = null,
+    )
+
+    suspend fun grabRelease(workId: String, decision: WorkReleaseDecisionDto) {
+        val body = GrabBody(
+            release = decision.release,
+            unitIds = decision.unitIds.takeIf { it.isNotEmpty() },
+            verdict = decision.verdict.takeIf { it.isNotBlank() },
+        )
+        request("/api/works/$workId/grab", "POST", MuseJson.encodeToString(body))
+    }
+
+    @Serializable
+    private data class BlocklistBody(val title: String, val guid: String? = null, val reason: String? = null)
+
+    suspend fun blocklistRelease(workId: String, title: String, guid: String? = null, reason: String? = null) {
+        request("/api/works/$workId/blocklist", "POST", MuseJson.encodeToString(BlocklistBody(title, guid, reason)))
+    }
+
+    suspend fun fetchReleaseRadar(daysAhead: Int = 120, daysBehind: Int = 14): List<ReleaseRadarEntryDto> =
+        MuseJson.decodeFromString(request("/api/release-radar?daysAhead=$daysAhead&daysBehind=$daysBehind"))
+
+    suspend fun fetchIssues(status: String? = null): List<MediaIssueDto> {
+        val qs = if (!status.isNullOrBlank()) "?status=$status" else ""
+        return MuseJson.decodeFromString(request("/api/issues$qs"))
+    }
+
+    @Serializable
+    private data class CreateIssueBody(val workId: String, val kind: String, val message: String)
+
+    suspend fun createIssue(workId: String, kind: String, message: String) {
+        request("/api/issues", "POST", MuseJson.encodeToString(CreateIssueBody(workId, kind, message)))
+    }
+
+    suspend fun resolveIssue(id: String) {
+        request("/api/issues/$id/resolve", "POST", "{}")
+    }
+
+    suspend fun replaceIssue(id: String) {
+        request("/api/issues/$id/replace", "POST", "{}")
     }
 
     // MARK: - Dual LAN/WAN Routing + Silent Refresh

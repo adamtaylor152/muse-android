@@ -387,3 +387,98 @@ data class SystemStatusResponse(
     val clients: List<DownloadClientStatusDto> = emptyList(),
     val tasks: List<BackgroundTaskStatusDto> = emptyList(),
 )
+
+// MARK: - Milestone 2: Interactive Releases, Release Radar, Issues & Offline Snapshot
+
+@Serializable
+data class IndexerReleaseDto(
+    val title: String,
+    val downloadUrl: String,
+    @SerialName("protocol") val protocolName: String = "torrent",
+    val guid: String? = null,
+    val indexer: String? = null,
+    val size: Double? = null,
+    val seeders: Int? = null,
+    val ageDays: Double? = null,
+)
+
+@Serializable
+data class ReleaseFactsDto(
+    val quality: String? = null,
+    val resolution: String? = null,
+    val source: String? = null,
+    val codec: String? = null,
+    val hdr: List<String> = emptyList(),
+    val audio: List<String> = emptyList(),
+    val edition: String? = null,
+    val service: String? = null,
+    val proper: Boolean? = null,
+    val languages: List<String> = emptyList(),
+    val group: String? = null,
+    val season: Int? = null,
+    val episodes: List<Int>? = null,
+    val seasonPack: Boolean? = null,
+)
+
+@Serializable
+data class WorkReleaseDecisionDto(
+    val rank: Int,
+    val release: IndexerReleaseDto,
+    val accepted: Boolean = false,
+    val verdict: String = "",
+    val rejections: List<String> = emptyList(),
+    val matches: List<String> = emptyList(),
+    val misses: List<String> = emptyList(),
+    val unitIds: List<String> = emptyList(),
+    val facts: ReleaseFactsDto? = null,
+)
+
+@Serializable
+data class ReleaseRadarEntryDto(
+    val workId: String? = null,
+    val tmdbId: String,
+    val title: String,
+    val year: Int? = null,
+    val posterPath: String? = null,
+    val inLibrary: Boolean = false,
+    val monitored: Boolean = false,
+    val hasFile: Boolean = false,
+    val onWatchlist: Boolean = false,
+    val theatrical: String? = null,
+    val digital: String? = null,
+    val physical: String? = null,
+    val nextDate: String = "",
+    val nextKind: String = "digital",
+    val daysUntil: Int = 0,
+)
+
+@Serializable
+data class MediaIssueDto(
+    val id: String,
+    val kind: String,
+    val message: String,
+    val status: String = "open",
+    val createdAt: String? = null,
+    val resolvedAt: String? = null,
+    val workId: String,
+    val title: String,
+    val username: String? = null,
+    val filePath: String? = null,
+    val releaseTitle: String? = null,
+    val comments: Int? = null,
+)
+
+@Serializable
+data class AppOfflineSnapshot(
+    val serverName: String = "Muse 360",
+    val totalMovies: Int = 0,
+    val totalTvShows: Int = 0,
+    val movies: List<LibraryEntry> = emptyList(),
+    val tvShows: List<LibraryEntry> = emptyList(),
+    val queue: List<QueueItemDto> = emptyList(),
+    val calendar: List<CalendarEntryDto> = emptyList(),
+    val releaseRadar: List<ReleaseRadarEntryDto> = emptyList(),
+    val requests: List<MediaRequestDto> = emptyList(),
+    val issues: List<MediaIssueDto> = emptyList(),
+    val droppingToday: DroppingTodayReport? = null,
+)
