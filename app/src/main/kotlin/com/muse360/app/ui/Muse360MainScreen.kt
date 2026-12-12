@@ -44,6 +44,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -63,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -222,6 +225,7 @@ private fun OnboardingScreen(appState: Muse360AppState, ui: Muse360UiState) {
 private fun MainTabsScreen(appState: Muse360AppState, ui: Muse360UiState) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedWork by remember { mutableStateOf<LibraryEntry?>(null) }
+    val isTablet = LocalConfiguration.current.screenWidthDp >= 600
 
     if (selectedWork != null) {
         WorkDetailScreen(appState, ui, selectedWork!!) { selectedWork = null }
@@ -231,34 +235,47 @@ private fun MainTabsScreen(appState: Muse360AppState, ui: Muse360UiState) {
     Scaffold(
         containerColor = Muse360Colors.BgBase,
         bottomBar = {
-            NavigationBar(containerColor = Muse360Colors.Surface) {
-                NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Rounded.Home, null) }, label = { Text("Home") })
-                NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Rounded.Movie, null) }, label = { Text("Library") })
-                NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Rounded.AutoAwesome, null) }, label = { Text("Discover") })
-                NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Rounded.Download, null) }, label = { Text("Activity") })
-                NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Rounded.Settings, null) }, label = { Text("System") })
+            if (!isTablet) {
+                NavigationBar(containerColor = Muse360Colors.Surface) {
+                    NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Rounded.Home, null) }, label = { Text("Home") })
+                    NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Rounded.Movie, null) }, label = { Text("Library") })
+                    NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Rounded.AutoAwesome, null) }, label = { Text("Discover") })
+                    NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Rounded.Download, null) }, label = { Text("Activity") })
+                    NavigationBarItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Rounded.Settings, null) }, label = { Text("System") })
+                }
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (selectedTab) {
-                0 -> HomeCinemaTab(appState, ui) { selectedWork = it }
-                1 -> LibraryTab(appState, ui) { selectedWork = it }
-                2 -> DiscoverRequestsTab(appState, ui)
-                3 -> ActivityCalendarTab(appState, ui)
-                else -> SystemTab(appState, ui)
+        Row(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (isTablet) {
+                NavigationRail(containerColor = Muse360Colors.Surface) {
+                    NavigationRailItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Rounded.Home, null) }, label = { Text("Home") })
+                    NavigationRailItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Rounded.Movie, null) }, label = { Text("Library") })
+                    NavigationRailItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Rounded.AutoAwesome, null) }, label = { Text("Discover") })
+                    NavigationRailItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Rounded.Download, null) }, label = { Text("Activity") })
+                    NavigationRailItem(selected = selectedTab == 4, onClick = { selectedTab = 4 }, icon = { Icon(Icons.Rounded.Settings, null) }, label = { Text("System") })
+                }
             }
-            ui.toastMessage?.let { msg ->
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Muse360Colors.Elevated)
-                        .border(1.dp, Muse360Colors.MoviesCyan.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                ) {
-                    Text(msg, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                when (selectedTab) {
+                    0 -> HomeCinemaTab(appState, ui) { selectedWork = it }
+                    1 -> LibraryTab(appState, ui) { selectedWork = it }
+                    2 -> DiscoverRequestsTab(appState, ui)
+                    3 -> ActivityCalendarTab(appState, ui)
+                    else -> SystemTab(appState, ui)
+                }
+                ui.toastMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Muse360Colors.Elevated)
+                            .border(1.dp, Muse360Colors.MoviesCyan.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) {
+                        Text(msg, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -267,6 +284,12 @@ private fun MainTabsScreen(appState: Muse360AppState, ui: Muse360UiState) {
 
 @Composable
 private fun HomeCinemaTab(appState: Muse360AppState, ui: Muse360UiState, onSelect: (LibraryEntry) -> Unit) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            appState.refreshNowPlaying()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(16.dp),
@@ -327,6 +350,36 @@ private fun HomeCinemaTab(appState: Muse360AppState, ui: Muse360UiState, onSelec
             }
         }
 
+        if (ui.nowPlaying.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Muse360Colors.Surface)
+                        .border(1.dp, Muse360Colors.TvIndigo.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Now Playing (${ui.nowPlaying.size})", color = Muse360Colors.TvIndigo, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    ui.nowPlaying.forEach { stream ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stream.displayTitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${stream.name ?: "User"} · ${stream.serverName}", color = Muse360Colors.SecondaryText, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { appState.stopPlayback(stream) }) {
+                                    Text("Stop", color = Muse360Colors.Danger, fontSize = 11.sp)
+                                }
+                            }
+                            LinearProgressIndicator(progress = { stream.progress }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+
         if (ui.movies.isNotEmpty()) {
             item {
                 Text("Recently Added Movies", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -372,35 +425,59 @@ private fun LibraryTab(appState: Muse360AppState, ui: Muse360UiState, onSelect: 
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Library", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = mediaType == "movie", onClick = { mediaType = "movie" }, label = { Text("Movies (${ui.totalMovies})") })
-            FilterChip(selected = mediaType == "tv", onClick = { mediaType = "tv" }, label = { Text("TV (${ui.totalTvShows})") })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(selected = mediaType == "movie", onClick = { mediaType = "movie" }, label = { Text("Movies (${ui.totalMovies})") }) }
+            item { FilterChip(selected = mediaType == "tv", onClick = { mediaType = "tv" }, label = { Text("TV (${ui.totalTvShows})") }) }
+            item { FilterChip(selected = mediaType == "collections", onClick = { mediaType = "collections" }, label = { Text("Collections (${ui.smartCollections.size})") }) }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            placeholder = { Text("Filter library") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("all" to "All", "available" to "Available", "wanted" to "Wanted").forEach { (k, label) ->
-                FilterChip(selected = statusFilter == k, onClick = { statusFilter = k }, label = { Text(label) })
+        if (mediaType == "collections") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Smart Collections", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Button(onClick = { appState.syncSmartCollections() }) { Text("Sync All", fontSize = 12.sp) }
             }
-        }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(110.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(filtered, key = { it.id }) { item ->
-                PosterCard(
-                    url = appState.posterUrl(item.posterPath, 342),
-                    title = item.title,
-                    subtitle = item.resolution ?: item.year?.toString(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { onSelect(item) }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ui.smartCollections, key = { it.id }) { col ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(col.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("${col.matchCount} titles", color = Muse360Colors.MoviesCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        col.description?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = Muse360Colors.SecondaryText, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        } else {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text("Filter library") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("all" to "All", "available" to "Available", "wanted" to "Wanted").forEach { (k, label) ->
+                    FilterChip(selected = statusFilter == k, onClick = { statusFilter = k }, label = { Text(label) })
+                }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(110.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    PosterCard(
+                        url = appState.posterUrl(item.posterPath, 342),
+                        title = item.title,
+                        subtitle = item.resolution ?: item.year?.toString(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { onSelect(item) }
+                }
             }
         }
     }
@@ -490,6 +567,17 @@ private fun WorkDetailScreen(appState: Muse360AppState, ui: Muse360UiState, entr
                             monitored = it
                             appState.toggleMonitor(entry.id, it)
                         })
+                    }
+                    if (ui.qualityTargets.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(ui.qualityTargets, key = { it.id }) { tgt ->
+                                FilterChip(
+                                    selected = entry.targetId == tgt.id,
+                                    onClick = { appState.updateWorkTarget(entry.id, tgt.id) },
+                                    label = { Text(tgt.name, fontSize = 11.sp) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -751,6 +839,50 @@ private fun SystemTab(appState: Muse360AppState, ui: Muse360UiState) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Text("System Health", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        if (ui.mediaServers.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Media Servers", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        OutlinedButton(onClick = { appState.syncMediaServers() }) { Text("Sync All", fontSize = 11.sp) }
+                    }
+                    ui.mediaServers.forEach { srv ->
+                        val unmatched = (srv.unmatched?.movie ?: 0) + (srv.unmatched?.show ?: 0)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${srv.name} (${srv.kind})", color = Color.White, fontSize = 13.sp)
+                            Text(
+                                if (unmatched == 0) "Matched" else "$unmatched unmatched",
+                                color = if (unmatched == 0) Muse360Colors.Success else Muse360Colors.Warning,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (ui.notificationChannels.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Muse360Colors.Surface).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Notification Channels", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    ui.notificationChannels.forEach { ch ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${ch.name} (${ch.kind})", color = Color.White, fontSize = 13.sp)
+                            Text(
+                                if (ch.enabled) "${ch.eventTypes.size} events" else "Paused",
+                                color = if (ch.enabled) Muse360Colors.MoviesCyan else Muse360Colors.SecondaryText,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         ui.systemStatus?.let { status ->
             item {
                 Column(

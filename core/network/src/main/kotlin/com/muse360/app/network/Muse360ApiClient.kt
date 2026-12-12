@@ -7,12 +7,17 @@ import com.muse360.app.model.IndexerReleaseDto
 import com.muse360.app.model.LibraryPageResponse
 import com.muse360.app.model.MediaIssueDto
 import com.muse360.app.model.MediaRequestDto
+import com.muse360.app.model.MediaServerDto
 import com.muse360.app.model.MobileAuthSessionResponse
 import com.muse360.app.model.MobileImageCdnConfig
 import com.muse360.app.model.MuseJson
+import com.muse360.app.model.NotificationChannelDto
+import com.muse360.app.model.NowPlayingSessionDto
+import com.muse360.app.model.QualityTargetDto
 import com.muse360.app.model.QueueItemDto
 import com.muse360.app.model.ReleaseRadarEntryDto
 import com.muse360.app.model.ServerDiscoveryInfo
+import com.muse360.app.model.SmartCollectionDto
 import com.muse360.app.model.StoredServerSession
 import com.muse360.app.model.SystemStatusResponse
 import com.muse360.app.model.TmdbSearchResponse
@@ -338,6 +343,45 @@ class Muse360ApiClient(
     suspend fun replaceIssue(id: String) {
         request("/api/issues/$id/replace", "POST", "{}")
     }
+
+    // MARK: - Milestone 3: Smart Collections, Quality Targets, Media Servers, Now Playing & Notifications
+
+    suspend fun fetchSmartCollections(): List<SmartCollectionDto> =
+        MuseJson.decodeFromString(request("/api/smart-collections"))
+
+    suspend fun syncSmartCollections() {
+        request("/api/smart-collections/sync", "POST", "{}")
+    }
+
+    suspend fun fetchQualityTargets(): List<QualityTargetDto> =
+        MuseJson.decodeFromString(request("/api/quality/targets"))
+
+    @Serializable
+    private data class UpdateTargetBody(val targetId: String?)
+
+    suspend fun updateWorkTarget(workId: String, targetId: String?) {
+        request("/api/works/$workId", "PATCH", MuseJson.encodeToString(UpdateTargetBody(targetId)))
+    }
+
+    suspend fun fetchMediaServers(): List<MediaServerDto> =
+        MuseJson.decodeFromString(request("/api/media-servers"))
+
+    suspend fun syncMediaServers() {
+        request("/api/media-servers/sync", "POST", "{}")
+    }
+
+    suspend fun fetchNowPlaying(): List<NowPlayingSessionDto> =
+        MuseJson.decodeFromString(request("/api/now-playing"))
+
+    @Serializable
+    private data class StopSessionBody(val session: String, val reason: String? = null)
+
+    suspend fun stopPlaybackSession(serverId: String, sessionId: String, reason: String? = null) {
+        request("/api/now-playing/$serverId/stop", "POST", MuseJson.encodeToString(StopSessionBody(sessionId, reason)))
+    }
+
+    suspend fun fetchNotifications(): List<NotificationChannelDto> =
+        MuseJson.decodeFromString(request("/api/notifications"))
 
     // MARK: - Dual LAN/WAN Routing + Silent Refresh
 

@@ -64,6 +64,26 @@ class ProtocolContractTest {
         assertEquals(1, issues.size)
         assertEquals("subtitles", issues[0].kind)
         assertEquals("open", issues[0].status)
+
+        val cols = MuseJson.decodeFromString<List<SmartCollectionDto>>(fixtureFile("smart-collections.json").readText())
+        assertEquals(1, cols.size)
+        assertEquals(18, cols[0].matchCount)
+
+        val targets = MuseJson.decodeFromString<List<QualityTargetDto>>(fixtureFile("quality-targets.json").readText())
+        assertEquals(2, targets.size)
+        assertTrue(targets[0].isDefault)
+
+        val servers = MuseJson.decodeFromString<List<MediaServerDto>>(fixtureFile("media-servers.json").readText())
+        assertEquals(2, servers.size)
+        assertEquals(1, servers[0].unmatched?.show)
+
+        val playing = MuseJson.decodeFromString<List<NowPlayingSessionDto>>(fixtureFile("now-playing.json").readText())
+        assertEquals(1, playing.size)
+        assertEquals("Severance · S02E01", playing[0].displayTitle)
+
+        val channels = MuseJson.decodeFromString<List<NotificationChannelDto>>(fixtureFile("notifications.json").readText())
+        assertEquals(1, channels.size)
+        assertEquals("discord", channels[0].kind)
     }
 
     @Test
