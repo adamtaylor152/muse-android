@@ -482,3 +482,79 @@ data class AppOfflineSnapshot(
     val issues: List<MediaIssueDto> = emptyList(),
     val droppingToday: DroppingTodayReport? = null,
 )
+
+// MARK: - Milestone 3: Smart Collections, Quality Targets, Media Servers, Now Playing & Notifications
+
+@Serializable
+data class SmartCollectionDto(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val mediaType: String? = null,
+    val enabled: Boolean = true,
+    val inSeason: Boolean = true,
+    val matchCount: Int = 0,
+    val previewPosters: List<String> = emptyList(),
+)
+
+@Serializable
+data class QualityTargetDto(
+    val id: String,
+    val name: String,
+    val isDefault: Boolean = false,
+    val titles: Int = 0,
+)
+
+@Serializable
+data class MediaServerUnmatchedDto(
+    val movie: Int = 0,
+    val show: Int = 0,
+)
+
+@Serializable
+data class MediaServerDto(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val unmatched: MediaServerUnmatchedDto? = null,
+)
+
+@Serializable
+data class NowPlayingSessionDto(
+    val id: String,
+    val serverId: String,
+    val serverName: String,
+    val serverKind: String,
+    val name: String? = null,
+    val mediaType: String? = null,
+    val title: String,
+    val showTitle: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val state: String = "playing",
+    val positionMs: Double? = null,
+    val durationMs: Double? = null,
+    val decision: String? = null,
+    val player: String? = null,
+) {
+    val progress: Float
+        get() {
+            val pos = positionMs ?: return 0f
+            val dur = durationMs ?: return 0f
+            return if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f
+        }
+
+    val displayTitle: String
+        get() = if (showTitle != null && season != null && episode != null) {
+            "$showTitle · S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')}"
+        } else title
+}
+
+@Serializable
+data class NotificationChannelDto(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val eventTypes: List<String> = emptyList(),
+    val enabled: Boolean = true,
+)

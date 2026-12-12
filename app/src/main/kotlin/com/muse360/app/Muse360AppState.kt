@@ -9,11 +9,16 @@ import com.muse360.app.model.DroppingTodayReport
 import com.muse360.app.model.LibraryEntry
 import com.muse360.app.model.MediaIssueDto
 import com.muse360.app.model.MediaRequestDto
+import com.muse360.app.model.MediaServerDto
 import com.muse360.app.model.MuseJson
+import com.muse360.app.model.NotificationChannelDto
+import com.muse360.app.model.NowPlayingSessionDto
 import com.muse360.app.model.PairingUriParser
+import com.muse360.app.model.QualityTargetDto
 import com.muse360.app.model.QueueItemDto
 import com.muse360.app.model.ReleaseRadarEntryDto
 import com.muse360.app.model.ServerDiscoveryInfo
+import com.muse360.app.model.SmartCollectionDto
 import com.muse360.app.model.StoredServerSession
 import com.muse360.app.model.SystemStatusResponse
 import com.muse360.app.model.TmdbSearchResult
@@ -54,6 +59,11 @@ data class Muse360UiState(
     val calendar: List<CalendarEntryDto> = emptyList(),
     val releaseRadar: List<ReleaseRadarEntryDto> = emptyList(),
     val issues: List<MediaIssueDto> = emptyList(),
+    val smartCollections: List<SmartCollectionDto> = emptyList(),
+    val qualityTargets: List<QualityTargetDto> = emptyList(),
+    val mediaServers: List<MediaServerDto> = emptyList(),
+    val nowPlaying: List<NowPlayingSessionDto> = emptyList(),
+    val notificationChannels: List<NotificationChannelDto> = emptyList(),
     val systemStatus: SystemStatusResponse? = null,
     val selectedWorkDetail: WorkDetailResponse? = null,
     val interactiveReleases: List<WorkReleaseDecisionDto> = emptyList(),
@@ -195,6 +205,11 @@ class Muse360AppState(private val appContext: Context) {
             val issues = runCatching { apiClient.fetchIssues() }.getOrNull()
             val dropping = runCatching { apiClient.fetchDroppingToday() }.getOrNull()
             val trending = runCatching { apiClient.fetchTrending() }.getOrNull()
+            val collections = runCatching { apiClient.fetchSmartCollections() }.getOrNull()
+            val targets = runCatching { apiClient.fetchQualityTargets() }.getOrNull()
+            val servers = runCatching { apiClient.fetchMediaServers() }.getOrNull()
+            val nowPlaying = runCatching { apiClient.fetchNowPlaying() }.getOrNull()
+            val notifChannels = runCatching { apiClient.fetchNotifications() }.getOrNull()
             val status = runCatching { apiClient.fetchSystemStatus() }.getOrNull()
 
             _uiState.update { cur ->
@@ -212,6 +227,11 @@ class Muse360AppState(private val appContext: Context) {
                     issues = issues ?: cur.issues,
                     droppingToday = dropping ?: cur.droppingToday,
                     trending = trending ?: cur.trending,
+                    smartCollections = collections ?: cur.smartCollections,
+                    qualityTargets = targets ?: cur.qualityTargets,
+                    mediaServers = servers ?: cur.mediaServers,
+                    nowPlaying = nowPlaying ?: cur.nowPlaying,
+                    notificationChannels = notifChannels ?: cur.notificationChannels,
                     systemStatus = status ?: cur.systemStatus,
                 )
             }
@@ -429,6 +449,47 @@ class Muse360AppState(private val appContext: Context) {
             runCatching { apiClient.triggerBackgroundTask(task.kind) }
                 .onSuccess { showToast("Queued ${task.label}") }
                 .onFailure { showToast(it.message ?: "Task trigger failed") }
+        }
+    }
+
+    fun syncSmartCollections() {
+        scope.launch {
+            runCatching { apiClient.syncSmartCollections() }
+                .onSuccess {
+                    showToast("Smart Collections sync queued")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Sync failed") }
+        }
+    }
+
+    fun updateWorkTarget(workId: String, targetId: String?) {
+        scope.launch {
+            runCatching { apiClient.updateWorkTarget(workId, targetId) }
+                .onSuccess {
+                    showToast("Updated quality target")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Target update failed") }
+        }
+    }
+
+    fun syncMediaServers() {
+        scope.launch {
+            runCatching { apiClient.syncMediaServers() }
+                .onSuccess { showToast("Media server sync started") }
+                .onFailure { showToast(it.message ?: "Sync failed") }
+        }
+    }
+
+    fun stopPlayback(session: NowPlayingSessionDto) {
+        scope.launch {
+            runCatching { apiClient.stopPlaybackSession(session.serverId, session.id, "Stopped from Muse 360 Android") }
+                .onSuccess {
+                    showToast("Stopped stream for ${session.name ?: session.displayTitle}")
+                    refreshAll()
+                }
+                .onFailure { showToast(it.message ?: "Stop failed") }
         }
     }
 
