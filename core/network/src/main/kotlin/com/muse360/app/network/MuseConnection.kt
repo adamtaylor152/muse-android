@@ -1,7 +1,6 @@
 package com.muse360.app.network
 
 import com.muse360.app.model.ConnectionRoute
-import com.muse360.app.model.MobileUserDto
 import com.muse360.app.model.MuseJson
 import com.muse360.app.model.ServerDiscoveryInfo
 import com.muse360.app.model.StoredServerSession
@@ -47,12 +46,15 @@ class Muse360ApiException(
     val retryAfterSeconds: Int? = null,
 ) : IOException(message)
 
+/** A Muse server and the address it answered at. */
+data class FoundServer(val address: String, val info: ServerDiscoveryInfo)
+
 /**
- * The one way to the signed-in server, for the API, artwork and video alike.
+ * The one way to the signed-in server.
  *
  * Addresses are written against [ORIGIN], a name that is never looked up. [http] sends each request to whichever of the
- * server's addresses answers, with the token, and answers as if [ORIGIN] had: so a picture stays cached and a film keeps
- * playing when the way to the server changes, and the token goes nowhere else.
+ * server's addresses answers, with the token, and answers as if [ORIGIN] had: so nothing that asks has to know which way
+ * is in use, and the token goes nowhere else.
  */
 class MuseConnection(
     private val store: SessionStore,
@@ -61,7 +63,7 @@ class MuseConnection(
     /** Requests to anything but the signed-in server, and to it before there is a token. */
     private val plain = base.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS) // a part of a converted film is made as it is asked for
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
     private val probe = plain.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
 
@@ -94,11 +96,6 @@ class MuseConnection(
         _session.value = null
     }
 
-    /** This device now belongs to someone else in the household; its tokens stay the ones that are stored. */
-    fun changeUser(user: MobileUserDto) = synchronized(renewing) {
-        synchronized(changing) { store.load()?.let { save(it.copy(user = user)) } }
-    }
-
     /** The device is on another network: what answered at an address before may not be our server now. */
     fun networkChanged() {
         route = null
@@ -120,6 +117,19 @@ class MuseConnection(
         MuseJson.decodeFromString(callAt(base, DISCOVERY))
     } catch (e: IllegalArgumentException) {
         throw IOException("There is no Muse server at this address", e)
+    }
+
+    /** The first of the addresses [typed] can mean that is a Muse server. */
+    suspend fun findServer(typed: String): FoundServer {
+        var last = IOException("Enter your server's address")
+        for (address in ServerAddress.candidates(typed)) {
+            try {
+                return FoundServer(address, discover(address))
+            } catch (e: IOException) {
+                last = e
+            }
+        }
+        throw last
     }
 
     private fun request(url: String, method: String, body: String?) = Request.Builder()
@@ -145,7 +155,7 @@ class MuseConnection(
                 answer = sendOnBestRoute(chain, asked, renewed)
             }
         }
-        // Answer from the address that was asked, so that names beside it (the parts of an HLS playlist) come back here.
+        // Answer from the address that was asked, so that an address relative to it comes back here.
         return answer.newBuilder().request(asked).build()
     }
 
@@ -241,9 +251,6 @@ class MuseConnection(
 
         /** An address on the server, as the API gives them (`/api/...`), for [http]. */
         fun url(path: String): String = if (path.startsWith("/")) ORIGIN + path else path
-
-        /** A picture on the server at the width it will be drawn. */
-        fun image(path: String?, width: Int): String? = path?.let { "${url(it)}&w=${width.coerceIn(64, 1200)}" }
     }
 }
 

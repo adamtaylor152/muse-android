@@ -24,8 +24,6 @@ import com.muse360.app.model.TmdbSearchResponse
 import com.muse360.app.model.TmdbSearchResult
 import com.muse360.app.model.WorkDetailResponse
 import com.muse360.app.model.WorkReleaseDecisionDto
-import com.muse360.app.playback.FoundServer
-import com.muse360.app.playback.PlaybackApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.net.URI
@@ -84,9 +82,7 @@ class Muse360ApiClient(private val store: SessionStore) {
 
     // MARK: - Discovery & Auth
 
-    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo = findServer(rawUrl).info
-
-    private suspend fun findServer(rawUrl: String): FoundServer = PlaybackApi(connection).findServer(rawUrl)
+    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo = connection.findServer(rawUrl).info
 
     @Serializable
     private data class LoginBody(
@@ -111,7 +107,7 @@ class Muse360ApiClient(private val store: SessionStore) {
         password: String,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val server = findServer(serverUrl)
+        val server = connection.findServer(serverUrl)
         val raw = connection.callAt(
             server.address,
             "/api/v1/auth/mobile/login",
@@ -127,7 +123,7 @@ class Muse360ApiClient(private val store: SessionStore) {
         pin: String? = null,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val server = findServer(serverUrl)
+        val server = connection.findServer(serverUrl)
         val raw = connection.callAt(
             server.address,
             "/api/v1/auth/mobile/pair/redeem",
