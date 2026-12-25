@@ -80,6 +80,15 @@ class MuseConnectionTest {
         assertEquals("muse-srv-1" to "from-code", store.session!!.let { it.serverId to it.pin })
     }
 
+    /** The app shows these words to the person. */
+    @Test
+    fun aRefusalKeepsTheServersOwnWords() = runBlocking {
+        store.session = signedIn()
+        answer = { _, _, _ -> MockResponse().setResponseCode(409).setBody("""{"error":"This title is already in the library.","code":"exists"}""") }
+        val refused = runCatching { connection().call(PATH, "POST") }.exceptionOrNull() as Muse360ApiException
+        assertEquals(409 to "This title is already in the library.", refused.statusCode to refused.message)
+    }
+
     /** A refresh token works once; using it twice signs the device out. Ten requests at once must renew once. */
     @Test
     fun renewsOnceHoweverManyAsk() = runBlocking {

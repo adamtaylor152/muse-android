@@ -39,12 +39,7 @@ interface SessionStore {
 }
 
 /** An answer that was not a success. [message] is the server's own sentence, written for the viewer. */
-class Muse360ApiException(
-    val statusCode: Int,
-    message: String,
-    val code: String? = null,
-    val retryAfterSeconds: Int? = null,
-) : IOException(message)
+class Muse360ApiException(val statusCode: Int, message: String) : IOException(message)
 
 /** A Muse server and the address it answered at. */
 data class FoundServer(val address: String, val info: ServerDiscoveryInfo)
@@ -63,7 +58,7 @@ class MuseConnection(
     /** Requests to anything but the signed-in server, and to it before there is a token. */
     private val plain = base.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .build()
     private val probe = plain.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
 
@@ -100,8 +95,6 @@ class MuseConnection(
     fun networkChanged() {
         route = null
     }
-
-    val clientDeviceId: String get() = store.clientDeviceId()
 
     // The signed-in server
 
@@ -255,13 +248,13 @@ class MuseConnection(
 }
 
 @Serializable
-private data class ErrorBody(val error: String? = null, val code: String? = null)
+private data class ErrorBody(val error: String? = null)
 
 private fun Response.textOrThrow(): String {
     val text = body?.string().orEmpty()
     if (isSuccessful) return text
     val said = runCatching { MuseJson.decodeFromString<ErrorBody>(text) }.getOrNull()
-    throw Muse360ApiException(code, said?.error ?: "The server answered $code", said?.code, header("Retry-After")?.toIntOrNull())
+    throw Muse360ApiException(code, said?.error ?: "The server answered $code")
 }
 
 /** Sends the call and reads its answer; cancelling the coroutine cancels the call. */
