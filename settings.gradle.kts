@@ -21,6 +21,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "Muse360"
 include(":core:playback")
+include(":core:player")
 include(":core:model")
 include(":core:network")
 include(":app")
+include(":tv")

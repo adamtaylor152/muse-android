@@ -48,6 +48,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:player"))
     implementation(project(":core:model"))
     implementation(project(":core:network"))
 

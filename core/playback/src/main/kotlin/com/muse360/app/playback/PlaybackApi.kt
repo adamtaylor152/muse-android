@@ -13,7 +13,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -21,6 +25,7 @@ import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -58,6 +63,21 @@ class PlaybackApi(val connection: MuseConnection) {
             }
         }
         throw last
+    }
+
+    /** The Muse servers among [hosts], as they answer, each once. */
+    fun nearby(hosts: List<String>): Flow<FoundServer> = channelFlow {
+        val seen = ConcurrentHashMap.newKeySet<String>()
+        val atOnce = Semaphore(48)
+        hosts.forEach { host ->
+            launch {
+                atOnce.withPermit {
+                    val address = "http://$host:${ServerAddress.DEFAULT_PORT}"
+                    val info = withTimeoutOrNull(1_500) { try { connection.discover(address) } catch (_: IOException) { null } }
+                    if (info != null && seen.add(info.serverId)) send(FoundServer(address, info))
+                }
+            }
+        }
     }
 
     suspend fun startSignIn(server: FoundServer, deviceName: String, platform: String, appVersion: String): DeviceCode =

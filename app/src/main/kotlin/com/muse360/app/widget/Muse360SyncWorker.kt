@@ -6,7 +6,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.muse360.app.SharedPrefsSessionStore
+import com.muse360.player.PrefsSessionStore
 import com.muse360.app.network.Muse360ApiClient
 import java.util.concurrent.TimeUnit
 
@@ -16,7 +16,7 @@ class Muse360SyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val store = SharedPrefsSessionStore(applicationContext)
+        val store = PrefsSessionStore(applicationContext)
         val session = store.load() ?: return Result.success()
         val api = Muse360ApiClient(store)
 
