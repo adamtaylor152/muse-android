@@ -24,6 +24,7 @@ import com.muse360.app.model.TmdbSearchResponse
 import com.muse360.app.model.TmdbSearchResult
 import com.muse360.app.model.WorkDetailResponse
 import com.muse360.app.model.WorkReleaseDecisionDto
+import com.muse360.app.playback.FoundServer
 import com.muse360.app.playback.PlaybackApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -83,9 +84,9 @@ class Muse360ApiClient(private val store: SessionStore) {
 
     // MARK: - Discovery & Auth
 
-    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo = connection.discover(findServer(rawUrl))
+    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo = findServer(rawUrl).info
 
-    private suspend fun findServer(rawUrl: String): String = PlaybackApi(connection).findServer(rawUrl)
+    private suspend fun findServer(rawUrl: String): FoundServer = PlaybackApi(connection).findServer(rawUrl)
 
     @Serializable
     private data class LoginBody(
@@ -110,14 +111,14 @@ class Muse360ApiClient(private val store: SessionStore) {
         password: String,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val base = findServer(serverUrl)
+        val server = findServer(serverUrl)
         val raw = connection.callAt(
-            base,
+            server.address,
             "/api/v1/auth/mobile/login",
             "POST",
             MuseJson.encodeToString(LoginBody(username, password, store.clientDeviceId(), deviceName)),
         )
-        return persistSession(base, MuseJson.decodeFromString(raw))
+        return persistSession(server, MuseJson.decodeFromString(raw))
     }
 
     suspend fun redeemPairingCode(
@@ -126,30 +127,29 @@ class Muse360ApiClient(private val store: SessionStore) {
         pin: String? = null,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val base = findServer(serverUrl)
+        val server = findServer(serverUrl)
         val raw = connection.callAt(
-            base,
+            server.address,
             "/api/v1/auth/mobile/pair/redeem",
             "POST",
             MuseJson.encodeToString(PairRedeemBody(code, store.clientDeviceId(), deviceName)),
         )
-        return persistSession(base, MuseJson.decodeFromString(raw), pin)
+        return persistSession(server, MuseJson.decodeFromString(raw), pin)
     }
 
     /** [pin] is the fingerprint read off the QR code, which wins over the one in the answer: it did not cross the network. */
-    private suspend fun persistSession(base: String, auth: MobileAuthSessionResponse, pin: String? = null): StoredServerSession {
-        val discovery = runCatching { connection.discover(base) }.getOrNull()
+    private fun persistSession(server: FoundServer, auth: MobileAuthSessionResponse, pin: String? = null): StoredServerSession {
         return StoredServerSession(
-            serverId = discovery?.serverId ?: base,
-            serverName = discovery?.serverName ?: "Muse 360",
-            lanUrl = discovery?.lanUrl,
-            publicUrl = discovery?.publicUrl,
-            fallbackUrl = base,
+            serverId = server.info.serverId,
+            serverName = server.info.serverName,
+            lanUrl = server.info.lanUrl,
+            publicUrl = server.info.publicUrl,
+            fallbackUrl = server.address,
             accessToken = auth.accessToken,
             refreshToken = auth.refreshToken,
             expiresAt = auth.accessExpiresAt,
             user = auth.user,
-            imageCdn = discovery?.imageCdn,
+            imageCdn = server.info.imageCdn,
             pin = pin ?: auth.certificate?.spkiSha256,
         ).also(connection::save)
     }

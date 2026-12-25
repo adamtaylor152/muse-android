@@ -1,6 +1,8 @@
 package com.muse360.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import com.muse360.app.model.AppOfflineSnapshot
 import com.muse360.app.model.BackgroundTaskStatusDto
 import com.muse360.app.model.CalendarEntryDto
@@ -105,6 +107,16 @@ class Muse360AppState(private val appContext: Context) {
     val uiState: StateFlow<Muse360UiState> = _uiState.asStateFlow()
 
     init {
+        appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = apiClient.connection.networkChanged()
+                override fun onLost(network: Network) = apiClient.connection.networkChanged()
+            },
+        )
+        scope.launch {
+            // The server can end the sign-in too (the device was removed there).
+            apiClient.connection.session.collect { if (it == null && _uiState.value.isSignedIn) forgetSession() }
+        }
         if (_uiState.value.isSignedIn) {
             Muse360SyncWorker.schedule(appContext)
             refreshAll()
@@ -193,6 +205,10 @@ class Muse360AppState(private val appContext: Context) {
 
     fun signOut() {
         apiClient.signOut()
+        forgetSession()
+    }
+
+    private fun forgetSession() {
         runCatching { snapshotFile.delete() }
         _uiState.value = Muse360UiState()
     }

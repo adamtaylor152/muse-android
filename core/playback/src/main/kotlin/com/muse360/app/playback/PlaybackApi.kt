@@ -2,6 +2,7 @@ package com.muse360.app.playback
 
 import com.muse360.app.model.MobileUserDto
 import com.muse360.app.model.MuseJson
+import com.muse360.app.model.ServerDiscoveryInfo
 import com.muse360.app.model.StoredServerSession
 import com.muse360.app.network.Muse360ApiException
 import com.muse360.app.network.MuseConnection
@@ -22,6 +23,9 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+
+/** A Muse server and the address it answered at. */
+data class FoundServer(val address: String, val info: ServerDiscoveryInfo)
 
 /** The Muse Playback API, version 1: sign in, browse, play, report. One function for each documented route. */
 class PlaybackApi(val connection: MuseConnection) {
@@ -44,32 +48,29 @@ class PlaybackApi(val connection: MuseConnection) {
     private data class PollBody(val deviceCode: String)
 
     /** The first of the addresses [typed] can mean that is a Muse server. */
-    suspend fun findServer(typed: String): String {
+    suspend fun findServer(typed: String): FoundServer {
         var last: Exception = IOException("Enter your server's address")
         for (address in ServerAddress.candidates(typed)) {
             try {
-                connection.discover(address)
-                return address
+                return FoundServer(address, connection.discover(address))
             } catch (e: IOException) {
                 last = e
-            } catch (e: IllegalArgumentException) { // something answered, but it is not Muse
-                last = IOException("There is no Muse server at this address", e)
             }
         }
         throw last
     }
 
-    suspend fun startSignIn(server: String, deviceName: String, platform: String, appVersion: String): DeviceCode =
+    suspend fun startSignIn(server: FoundServer, deviceName: String, platform: String, appVersion: String): DeviceCode =
         MuseJson.decodeFromString(
-            connection.callAt(server, "/api/v1/auth/device/start", "POST", json.encodeToString(StartBody(connection.clientDeviceId, deviceName.take(120), platform, appVersion))),
+            connection.callAt(server.address, "/api/v1/auth/device/start", "POST", json.encodeToString(StartBody(connection.clientDeviceId, deviceName.take(60), platform, appVersion))),
         )
 
     /** Waits until someone approves [code] and signs in. Null when the code was refused or ran out: show a new one. */
-    suspend fun awaitSignIn(server: String, code: DeviceCode): StoredServerSession? {
+    suspend fun awaitSignIn(server: FoundServer, code: DeviceCode): StoredServerSession? {
         while (true) {
             delay(code.pollSeconds.coerceAtLeast(1) * 1000L)
             val answer = try {
-                MuseJson.decodeFromString<DevicePoll>(connection.callAt(server, "/api/v1/auth/device/poll", "POST", json.encodeToString(PollBody(code.deviceCode))))
+                MuseJson.decodeFromString<DevicePoll>(connection.callAt(server.address, "/api/v1/auth/device/poll", "POST", json.encodeToString(PollBody(code.deviceCode))))
             } catch (e: Muse360ApiException) {
                 if (e.statusCode == 410) return null
                 if (e.statusCode != 429 && e.statusCode < 500) throw e
@@ -79,18 +80,17 @@ class PlaybackApi(val connection: MuseConnection) {
                 continue // the network blinked; the code is still good
             }
             if (answer.status != "approved") continue
-            val about = runCatching { connection.discover(server) }.getOrNull()
             return StoredServerSession(
-                serverId = about?.serverId ?: server,
-                serverName = about?.serverName ?: "Muse",
-                lanUrl = about?.lanUrl,
-                publicUrl = about?.publicUrl,
-                fallbackUrl = server,
+                serverId = server.info.serverId,
+                serverName = server.info.serverName,
+                lanUrl = server.info.lanUrl,
+                publicUrl = server.info.publicUrl,
+                fallbackUrl = server.address,
                 accessToken = answer.accessToken!!,
                 refreshToken = answer.refreshToken!!,
                 expiresAt = answer.accessExpiresAt!!,
                 user = answer.user!!,
-                imageCdn = about?.imageCdn,
+                imageCdn = server.info.imageCdn,
                 pin = answer.server?.certificate?.spkiSha256,
             ).also(connection::save)
         }
@@ -104,7 +104,7 @@ class PlaybackApi(val connection: MuseConnection) {
     /** Moves this device to another profile. 400 or 403 with the server's own words when a PIN or password is missing or wrong. */
     suspend fun switchProfile(profile: Profile, pin: String? = null, password: String? = null) {
         post("/api/v1/profiles/${profile.id}/switch", SwitchBody(pin, password))
-        connection.session.value?.let { connection.save(it.copy(user = MobileUserDto(profile.id, profile.name, avatar = profile.avatar))) }
+        connection.changeUser(MobileUserDto(profile.id, profile.name, avatar = profile.avatar))
     }
 
     // Browse
@@ -138,6 +138,14 @@ class PlaybackApi(val connection: MuseConnection) {
 
     suspend fun preferences(): PlaybackPreferences =
         get<PreferencesAnswer>("/api/v1/me/playback-preferences?device=${q(connection.clientDeviceId)}").preferences
+
+    @Serializable
+    private data class TrackChoice(val audioLanguage: String? = null, val subtitleLanguage: String? = null)
+
+    /** Keeps what the viewer picked for this film or show, so that the next episode starts with it. [subtitle] may be `off`. */
+    suspend fun rememberTracks(titleId: String, audio: String?, subtitle: String?) {
+        connection.call("/api/v1/works/$titleId/playback-choice", "PUT", json.encodeToString(TrackChoice(audio, subtitle)))
+    }
 
     /** Ends a converted stream that was planned and is not going to be played. */
     suspend fun stopStream(stream: PlannedStream) {

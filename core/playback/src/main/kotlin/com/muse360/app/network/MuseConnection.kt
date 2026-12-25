@@ -1,7 +1,7 @@
 package com.muse360.app.network
 
 import com.muse360.app.model.ConnectionRoute
-import com.muse360.app.model.MobileAuthSessionResponse
+import com.muse360.app.model.MobileUserDto
 import com.muse360.app.model.MuseJson
 import com.muse360.app.model.ServerDiscoveryInfo
 import com.muse360.app.model.StoredServerSession
@@ -15,7 +15,7 @@ import kotlinx.serialization.encodeToString
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -23,6 +23,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -77,16 +79,29 @@ class MuseConnection(
 
     val activeRoute: ConnectionRoute get() = route?.kind ?: ConnectionRoute.DIRECT
 
-    fun save(session: StoredServerSession) {
+    /** Every change to the stored sign-in happens under this. Held for a moment only: the main thread takes it too. */
+    private val changing = Any()
+
+    fun save(session: StoredServerSession) = synchronized(changing) {
         store.save(session)
         route = null
         _session.value = session
     }
 
-    fun signOut() {
+    fun signOut() = synchronized(changing) {
         store.clear()
         route = null
         _session.value = null
+    }
+
+    /** This device now belongs to someone else in the household; its tokens stay the ones that are stored. */
+    fun changeUser(user: MobileUserDto) = synchronized(renewing) {
+        synchronized(changing) { store.load()?.let { save(it.copy(user = user)) } }
+    }
+
+    /** The device is on another network: what answered at an address before may not be our server now. */
+    fun networkChanged() {
+        route = null
     }
 
     val clientDeviceId: String get() = store.clientDeviceId()
@@ -100,8 +115,12 @@ class MuseConnection(
     suspend fun callAt(base: String, path: String, method: String = "GET", body: String? = null): String =
         plain.newCall(request(base.trimEnd('/') + path, method, body)).text()
 
-    suspend fun discover(base: String): ServerDiscoveryInfo =
+    /** What the server at [base] says about itself. Fails with an [IOException] when it is not a Muse server. */
+    suspend fun discover(base: String): ServerDiscoveryInfo = try {
         MuseJson.decodeFromString(callAt(base, DISCOVERY))
+    } catch (e: IllegalArgumentException) {
+        throw IOException("There is no Muse server at this address", e)
+    }
 
     private fun request(url: String, method: String, body: String?) = Request.Builder()
         .url(url)
@@ -115,7 +134,12 @@ class MuseConnection(
         val session = store.load() ?: throw Muse360ApiException(401, "Sign in to Muse first")
         var answer = sendOnBestRoute(chain, asked, session)
         if (answer.code == 401) {
-            val renewed = renew(session)
+            val renewed = try {
+                renew(session)
+            } catch (e: Exception) {
+                answer.close()
+                throw e
+            }
             if (renewed != null) {
                 answer.close()
                 answer = sendOnBestRoute(chain, asked, renewed)
@@ -131,11 +155,12 @@ class MuseConnection(
         try {
             return chain.proceed(asked.on(current, session))
         } catch (e: IOException) {
+            if (chain.call().isCanceled()) throw e
             // The address that worked a moment ago may be the wrong one now (the phone left the house): look again, once.
             // Something that may have reached the server and changes things there is not sent twice.
-            val safeToRepeat = asked.method == "GET" || asked.method == "HEAD" || e is java.net.ConnectException || e is java.net.NoRouteToHostException
-            if (known == null || !safeToRepeat || chain.call().isCanceled()) throw e
             route = null
+            val safeToRepeat = asked.method == "GET" || asked.method == "HEAD" || e is ConnectException || e is NoRouteToHostException
+            if (known == null || !safeToRepeat) throw e
             return chain.proceed(asked.on(findRoute(session), session))
         }
     }
@@ -145,18 +170,25 @@ class MuseConnection(
         .header("Authorization", "Bearer ${session.accessToken}")
         .build()
 
+    /**
+     * The first of the server's addresses where our server answers. One that another device has taken, or that would carry
+     * the token across the internet in the clear, is no address of ours.
+     */
     @Synchronized
     private fun findRoute(session: StoredServerSession): Route {
         route?.let { return it }
-        val found = listOf(session.lanUrl to ConnectionRoute.LAN, session.publicUrl to ConnectionRoute.WAN)
-            .firstOrNull { (address, _) -> !address.isNullOrBlank() && isServer(address, session.serverId) }
-            ?: (session.fallbackUrl to ConnectionRoute.DIRECT)
-        return Route(ServerAddress.normalize(found.first!!).toHttpUrl(), found.second).also { route = it }
+        val found = listOf(session.lanUrl to ConnectionRoute.LAN, session.publicUrl to ConnectionRoute.WAN, session.fallbackUrl to ConnectionRoute.DIRECT)
+            .firstNotNullOfOrNull { (address, kind) ->
+                address?.let(ServerAddress::normalize)?.toHttpUrlOrNull()
+                    ?.takeIf { (it.isHttps || ServerAddress.isHome(it.host)) && isServer(it, session.serverId) }
+                    ?.let { Route(it, kind) }
+            } ?: throw IOException("Muse can't be reached from here")
+        return found.also { route = it }
     }
 
     /** Whether this address is our server, and not another device that has the same address on another network. */
-    private fun isServer(address: String, serverId: String): Boolean = runCatching {
-        probe.newCall(request(ServerAddress.normalize(address) + DISCOVERY, "GET", null)).execute().use { answer ->
+    private fun isServer(address: HttpUrl, serverId: String): Boolean = runCatching {
+        probe.newCall(request(address.newBuilder().encodedPath(DISCOVERY).build().toString(), "GET", null)).execute().use { answer ->
             answer.isSuccessful && MuseJson.decodeFromString<ServerDiscoveryInfo>(answer.body!!.string()).serverId == serverId
         }
     }.getOrDefault(false)
@@ -164,21 +196,34 @@ class MuseConnection(
     @Serializable
     private data class Refresh(val refreshToken: String)
 
+    @Serializable
+    private data class Refreshed(val accessToken: String, val refreshToken: String, val accessExpiresAt: String)
+
     /**
      * New tokens after a 401, or null when this device has been signed out. A refresh token works once, and using one
      * twice signs the device out, so all of the app takes turns here and uses what the one before got.
      */
     private fun renew(stale: StoredServerSession): StoredServerSession? = synchronized(renewing) {
-        val now = store.load() ?: return null.also { _session.value = null }
-        if (now.accessToken != stale.accessToken) return now
+        val now = store.load()
+        if (now == null || now.accessToken != stale.accessToken) return now.also { _session.value = it }
+        route = null // whoever refused the token must prove to be our server before it is shown the other one
         val target = findRoute(now).base.newBuilder().encodedPath("/api/v1/auth/mobile/refresh").build()
-        val answer = plain.newCall(request(target.toString(), "POST", MuseJson.encodeToString(Refresh(now.refreshToken)))).execute()
-        answer.use {
-            if (it.code == 401) {
+        val fresh = plain.newCall(request(target.toString(), "POST", MuseJson.encodeToString(Refresh(now.refreshToken)))).execute().use {
+            if (it.code == 401) null
+            else try {
+                MuseJson.decodeFromString<Refreshed>(it.textOrThrow())
+            } catch (e: IllegalArgumentException) {
+                throw IOException("The answer was not from Muse", e)
+            }
+        }
+        synchronized(changing) {
+            // Someone signed out, or in to another server, while we waited: that stands.
+            val current = store.load()
+            if (current?.refreshToken != now.refreshToken) return current
+            if (fresh == null) {
                 signOut()
                 return null
             }
-            val fresh = MuseJson.decodeFromString<MobileAuthSessionResponse>(it.textOrThrow())
             val updated = now.copy(accessToken = fresh.accessToken, refreshToken = fresh.refreshToken, expiresAt = fresh.accessExpiresAt)
             store.save(updated)
             _session.value = updated

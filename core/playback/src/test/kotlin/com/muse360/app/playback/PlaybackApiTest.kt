@@ -17,6 +17,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,9 +40,12 @@ class PlaybackApiTest {
 
     private val seen = CopyOnWriteArrayList<Pair<RecordedRequest, String>>()
     private var answer: (method: String, path: String, request: RecordedRequest) -> MockResponse = { _, _, _ -> MockResponse().setResponseCode(404) }
+    private var identity = "muse-srv-1"
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                // Every address is asked who it is before it gets a token.
+                if (request.path == DISCOVERY) return MockResponse().setBody("""{"serverId":"$identity","serverName":"Home","version":"1"}""")
                 seen += request to request.body.clone().readUtf8()
                 return answer(request.method!!, request.requestUrl!!.encodedPath, request)
             }
@@ -69,6 +73,10 @@ class PlaybackApiTest {
 
     private fun json(name: String, status: Int = 200) = MockResponse().setResponseCode(status).setBody(fixture(name))
 
+    private companion object {
+        const val DISCOVERY = "/api/v1/music/discovery"
+    }
+
     @After
     fun stop() = server.shutdown()
 
@@ -79,15 +87,15 @@ class PlaybackApiTest {
             when (path) {
                 "/api/v1/auth/device/start" -> json("device-start", 201)
                 "/api/v1/auth/device/poll" -> if (++polls == 1) json("device-pending", 202) else json("device-approved")
-                "/api/v1/music/discovery" -> MockResponse().setBody("""{"serverId":"muse-srv-1","serverName":"Home","version":"1"}""")
                 else -> MockResponse().setResponseCode(404)
             }
         }
         val api = api()
-        val code = api.startSignIn(address, "Living room", "androidtv", "1.0")
+        val found = api.findServer(address)
+        val code = api.startSignIn(found, "Living room", "androidtv", "1.0")
         assertEquals("ABCD-2345", code.userCode)
         assertTrue(code.approvePath.contains(code.userCode))
-        val session = api.awaitSignIn(address, code.copy(pollSeconds = 1))!!
+        val session = api.awaitSignIn(found, code.copy(pollSeconds = 1))!!
         assertEquals("example-access", session.accessToken)
         assertEquals("muse-srv-1", session.serverId)
         assertNotNull("the certificate to trust from outside", session.pin)
@@ -99,7 +107,7 @@ class PlaybackApiTest {
     @Test
     fun aRefusedCodeAsksForANewOne() = runBlocking {
         answer = { _, _, _ -> json("device-gone", 410) }
-        assertNull(api().awaitSignIn(address, DeviceCode("A", "B", "/", "", 1)))
+        assertNull(api().awaitSignIn(api().findServer(address), DeviceCode("A", "B", "/", "", 1)))
         assertNull(store.session)
     }
 
@@ -268,6 +276,94 @@ class PlaybackApiTest {
                 assertNull(home.takeRequest().getHeader("Authorization"))
             }
         }
+    }
+
+    /** On another network the address that was typed can be someone else's device. It must not see a token. */
+    @Test
+    fun sendsNothingToAServerThatIsNotOurs() = runBlocking {
+        store.session = signedIn()
+        identity = "muse-srv-other"
+        answer = { _, _, _ -> MockResponse().setResponseCode(401) }
+        assertTrue(runCatching { api().home() }.exceptionOrNull() is java.io.IOException)
+        assertTrue(seen.isEmpty())
+        assertNotNull(store.session)
+    }
+
+    /** The address was ours, then the network changed under us and someone else refuses the token there. */
+    @Test
+    fun keepsTheRefreshTokenFromAServerThatIsNotOurs() = runBlocking {
+        store.session = signedIn()
+        answer = { _, _, _ -> json("libraries") }
+        val api = api()
+        api.libraries()
+        identity = "muse-srv-other"
+        answer = { _, _, _ -> MockResponse().setResponseCode(401) }
+        assertNotNull(runCatching { api.libraries() }.exceptionOrNull())
+        assertTrue(seen.none { it.first.path!!.endsWith("refresh") })
+        assertNotNull(store.session)
+    }
+
+    @Test
+    fun neverUsesAPublicAddressInTheClear() = runBlocking {
+        store.session = signedIn().copy(publicUrl = "http://203.0.113.7:4000", fallbackUrl = "http://muse.example.com:4000")
+        val error = runCatching { api().home() }.exceptionOrNull()
+        assertEquals("Muse can't be reached from here", error!!.message)
+    }
+
+    /** The phone left the house: a report fails once, and the next one takes the new way. */
+    @Test
+    fun aReportThatFailsLooksForAnotherWay() = runBlocking {
+        answer = { _, _, _ -> MockResponse().setBody("{}") }
+        val home = MockWebServer()
+        home.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when {
+                request.path == DISCOVERY -> MockResponse().setBody("""{"serverId":"muse-srv-1","serverName":"x","version":"1"}""")
+                request.method == "GET" -> json("libraries")
+                else -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+            }
+        }
+        home.start()
+        store.session = signedIn().copy(lanUrl = home.url("/").toString())
+        val api = api()
+        api.libraries()
+        assertTrue(runCatching { api.heartbeat("s") }.isFailure)
+        home.shutdown()
+        api.heartbeat("s")
+        assertEquals("/api/v1/playback/sessions/s/heartbeat", seen.single().first.path)
+    }
+
+    @Test
+    fun switchingProfileKeepsTheNewestTokens() = runBlocking {
+        store.session = signedIn()
+        answer = { _, _, _ -> MockResponse().setBody("{}") }
+        val connection = MuseConnection(store)
+        store.session = signedIn("access-2").copy(refreshToken = "refresh-2") // renewed by the widget's own connection
+        PlaybackApi(connection).switchProfile(Profile("u2", "Robin", hasPin = true), pin = "2468")
+        assertEquals("refresh-2" to "Robin", store.session!!.let { it.refreshToken to it.user.username })
+        assertEquals("""{"pin":"2468"}""", seen.last().second)
+    }
+
+    @Test
+    fun signingOutWhileRenewingStands() = runBlocking {
+        store.session = signedIn()
+        val connection = MuseConnection(store)
+        answer = { _, path, _ ->
+            if (path.endsWith("refresh")) {
+                connection.signOut()
+                MockResponse().setBody("""{"accessToken":"a","accessExpiresAt":"x","refreshToken":"r"}""")
+            } else MockResponse().setResponseCode(401)
+        }
+        assertNotNull(runCatching { PlaybackApi(connection).home() }.exceptionOrNull())
+        assertNull(store.session)
+        assertNull(connection.session.value)
+    }
+
+    @Test
+    fun aPageFromAProxyIsAnErrorNotACrash() = runBlocking {
+        store.session = signedIn()
+        answer = { _, path, _ -> if (path.endsWith("refresh")) MockResponse().setBody("<html>Sign in to Wi-Fi</html>") else MockResponse().setResponseCode(401) }
+        assertTrue(runCatching { api().home() }.exceptionOrNull() is java.io.IOException)
+        assertNotNull(store.session)
     }
 
     @Test
