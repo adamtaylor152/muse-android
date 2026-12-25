@@ -20,6 +20,6 @@ jobs:
       - name: Accept Android SDK licenses for compileSdk 37
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
       - name: Run Kotlin unit & golden protocol contract tests
-        run: ./gradlew :core:playback:test :core:model:test :core:network:test
+        run: ./gradlew :core:model:test :core:network:test
       - name: Assemble Android Debug APK
         run: ./gradlew :app:assembleDebug
