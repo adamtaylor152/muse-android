@@ -1,0 +1,11 @@
+{
+  "ready": true,
+  "intervalSec": 10,
+  "width": 240,
+  "height": 134,
+  "cols": 10,
+  "rows": 10,
+  "sheets": 1,
+  "count": 7,
+  "sheetUrl": "/api/video/files/c6f197ab-d25b-4c45-a0f6-60ced0c6f8c5/trickplay/{n}.jpg?v=20615908"
+}

@@ -24,39 +24,15 @@ import com.muse360.app.model.TmdbSearchResponse
 import com.muse360.app.model.TmdbSearchResult
 import com.muse360.app.model.WorkDetailResponse
 import com.muse360.app.model.WorkReleaseDecisionDto
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.muse360.app.playback.PlaybackApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URI
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
-interface SessionStore {
-    fun load(): StoredServerSession?
-    fun save(session: StoredServerSession)
-    fun clear()
-}
-
-class Muse360ApiException(val statusCode: Int, message: String) : Exception(message)
-
-class Muse360ApiClient(
-    private val store: SessionStore,
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build(),
-) {
-    private val jsonType = "application/json; charset=utf-8".toMediaType()
-    @Volatile
-    private var activeBaseUrl: String? = null
-    @Volatile
-    var activeRoute: ConnectionRoute = ConnectionRoute.DIRECT
-        private set
+class Muse360ApiClient(private val store: SessionStore) {
+    val connection = MuseConnection(store)
+    val activeRoute: ConnectionRoute get() = connection.activeRoute
 
     companion object {
         private val EDGE_HOSTS = setOf(
@@ -65,14 +41,6 @@ class Muse360ApiClient(
             "assets.fanart.tv",
             "upload.wikimedia.org",
         )
-
-        fun normalizeBaseUrl(raw: String): String {
-            var trimmed = raw.trim().trimEnd('/')
-            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-                trimmed = "http://$trimmed"
-            }
-            return trimmed
-        }
 
         fun resolvePosterUrl(
             posterPath: String?,
@@ -111,24 +79,19 @@ class Muse360ApiClient(
 
     fun currentSession(): StoredServerSession? = store.load()
 
-    fun signOut() {
-        store.clear()
-        activeBaseUrl = null
-        activeRoute = ConnectionRoute.DIRECT
-    }
+    fun signOut() = connection.signOut()
 
     // MARK: - Discovery & Auth
 
-    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo {
-        val base = normalizeBaseUrl(rawUrl)
-        val body = executeRaw("$base/api/v1/music/discovery", "GET", null, null)
-        return MuseJson.decodeFromString(body)
-    }
+    suspend fun discoverServer(rawUrl: String): ServerDiscoveryInfo = connection.discover(findServer(rawUrl))
+
+    private suspend fun findServer(rawUrl: String): String = PlaybackApi(connection).findServer(rawUrl)
 
     @Serializable
     private data class LoginBody(
         val username: String,
         val password: String,
+        val clientDeviceId: String,
         val deviceName: String,
         val platform: String = "android",
     )
@@ -136,12 +99,10 @@ class Muse360ApiClient(
     @Serializable
     private data class PairRedeemBody(
         val code: String,
+        val clientDeviceId: String,
         val deviceName: String,
         val platform: String = "android",
     )
-
-    @Serializable
-    private data class RefreshBody(val refreshToken: String)
 
     suspend fun login(
         serverUrl: String,
@@ -149,41 +110,36 @@ class Muse360ApiClient(
         password: String,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val base = normalizeBaseUrl(serverUrl)
-        val discovery = runCatching { discoverServer(base) }.getOrNull()
-        val raw = executeRaw(
-            "$base/api/v1/music/auth/login",
+        val base = findServer(serverUrl)
+        val raw = connection.callAt(
+            base,
+            "/api/v1/auth/mobile/login",
             "POST",
-            null,
-            MuseJson.encodeToString(LoginBody(username, password, deviceName)),
+            MuseJson.encodeToString(LoginBody(username, password, store.clientDeviceId(), deviceName)),
         )
-        val auth = MuseJson.decodeFromString<MobileAuthSessionResponse>(raw)
-        return persistSession(base, discovery, auth)
+        return persistSession(base, MuseJson.decodeFromString(raw))
     }
 
     suspend fun redeemPairingCode(
         serverUrl: String,
         code: String,
+        pin: String? = null,
         deviceName: String = "Muse 360 Android",
     ): StoredServerSession {
-        val base = normalizeBaseUrl(serverUrl)
-        val discovery = runCatching { discoverServer(base) }.getOrNull()
-        val raw = executeRaw(
-            "$base/api/v1/music/auth/pair/redeem",
+        val base = findServer(serverUrl)
+        val raw = connection.callAt(
+            base,
+            "/api/v1/auth/mobile/pair/redeem",
             "POST",
-            null,
-            MuseJson.encodeToString(PairRedeemBody(code, deviceName)),
+            MuseJson.encodeToString(PairRedeemBody(code, store.clientDeviceId(), deviceName)),
         )
-        val auth = MuseJson.decodeFromString<MobileAuthSessionResponse>(raw)
-        return persistSession(base, discovery, auth)
+        return persistSession(base, MuseJson.decodeFromString(raw), pin)
     }
 
-    private fun persistSession(
-        base: String,
-        discovery: ServerDiscoveryInfo?,
-        auth: MobileAuthSessionResponse,
-    ): StoredServerSession {
-        val stored = StoredServerSession(
+    /** [pin] is the fingerprint read off the QR code, which wins over the one in the answer: it did not cross the network. */
+    private suspend fun persistSession(base: String, auth: MobileAuthSessionResponse, pin: String? = null): StoredServerSession {
+        val discovery = runCatching { connection.discover(base) }.getOrNull()
+        return StoredServerSession(
             serverId = discovery?.serverId ?: base,
             serverName = discovery?.serverName ?: "Muse 360",
             lanUrl = discovery?.lanUrl,
@@ -191,14 +147,11 @@ class Muse360ApiClient(
             fallbackUrl = base,
             accessToken = auth.accessToken,
             refreshToken = auth.refreshToken,
-            expiresAt = auth.expiresAt,
+            expiresAt = auth.accessExpiresAt,
             user = auth.user,
             imageCdn = discovery?.imageCdn,
-        )
-        store.save(stored)
-        activeBaseUrl = base
-        activeRoute = ConnectionRoute.DIRECT
-        return stored
+            pin = pin ?: auth.certificate?.spkiSha256,
+        ).also(connection::save)
     }
 
     // MARK: - Library & Works
@@ -383,77 +336,6 @@ class Muse360ApiClient(
     suspend fun fetchNotifications(): List<NotificationChannelDto> =
         MuseJson.decodeFromString(request("/api/notifications"))
 
-    // MARK: - Dual LAN/WAN Routing + Silent Refresh
-
-    private suspend fun resolveBaseUrl(session: StoredServerSession): String {
-        activeBaseUrl?.let { return it }
-        if (!session.lanUrl.isNullOrBlank() && probeHealth(session.lanUrl!!)) {
-            activeBaseUrl = normalizeBaseUrl(session.lanUrl!!)
-            activeRoute = ConnectionRoute.LAN
-            return activeBaseUrl!!
-        }
-        if (!session.publicUrl.isNullOrBlank() && probeHealth(session.publicUrl!!)) {
-            activeBaseUrl = normalizeBaseUrl(session.publicUrl!!)
-            activeRoute = ConnectionRoute.WAN
-            return activeBaseUrl!!
-        }
-        val fb = normalizeBaseUrl(session.fallbackUrl)
-        activeBaseUrl = fb
-        activeRoute = ConnectionRoute.DIRECT
-        return fb
-    }
-
-    private suspend fun probeHealth(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
-        val probeClient = http.newBuilder().connectTimeout(1500, TimeUnit.MILLISECONDS).readTimeout(1500, TimeUnit.MILLISECONDS).build()
-        val req = Request.Builder().url("${normalizeBaseUrl(baseUrl)}/api/health").get().build()
-        runCatching { probeClient.newCall(req).execute().use { it.code == 200 } }.getOrDefault(false)
-    }
-
-    suspend fun request(path: String, method: String = "GET", jsonBody: String? = null): String {
-        val session = store.load() ?: throw Muse360ApiException(401, "Not connected to Muse 360")
-        val base = resolveBaseUrl(session)
-        return try {
-            executeRaw("$base$path", method, session.accessToken, jsonBody)
-        } catch (err: Muse360ApiException) {
-            if (err.statusCode != 401) throw err
-            val refreshedRaw = executeRaw(
-                "$base/api/v1/music/auth/refresh",
-                "POST",
-                null,
-                MuseJson.encodeToString(RefreshBody(session.refreshToken)),
-            )
-            val refreshed = MuseJson.decodeFromString<MobileAuthSessionResponse>(refreshedRaw)
-            val updated = session.copy(
-                accessToken = refreshed.accessToken,
-                refreshToken = refreshed.refreshToken,
-                expiresAt = refreshed.expiresAt,
-            )
-            store.save(updated)
-            executeRaw("$base$path", method, updated.accessToken, jsonBody)
-        }
-    }
-
-    private suspend fun executeRaw(url: String, method: String, token: String?, jsonBody: String?): String =
-        withContext(Dispatchers.IO) {
-            val builder = Request.Builder()
-                .url(url)
-                .header("Accept", "application/json")
-            if (token != null) builder.header("Authorization", "Bearer $token")
-            val body = jsonBody?.toRequestBody(jsonType)
-            when (method.uppercase()) {
-                "GET" -> builder.get()
-                "POST" -> builder.post(body ?: "{}".toRequestBody(jsonType))
-                "PATCH" -> builder.patch(body ?: "{}".toRequestBody(jsonType))
-                "PUT" -> builder.put(body ?: "{}".toRequestBody(jsonType))
-                "DELETE" -> if (body != null) builder.delete(body) else builder.delete()
-                else -> builder.method(method, body)
-            }
-            http.newCall(builder.build()).execute().use { resp ->
-                val text = resp.body?.string() ?: ""
-                if (resp.code !in 200..299) {
-                    throw Muse360ApiException(resp.code, text.ifBlank { "HTTP ${resp.code}" })
-                }
-                text
-            }
-        }
+    suspend fun request(path: String, method: String = "GET", jsonBody: String? = null): String =
+        connection.call(path, method, jsonBody)
 }

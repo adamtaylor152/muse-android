@@ -1,0 +1,29 @@
+[
+  {
+    "id": "s54d0885416d1",
+    "source": "file",
+    "title": null,
+    "codec": "srt",
+    "isDefault": false,
+    "isText": true,
+    "isImage": false,
+    "url": "/api/video/files/c6f197ab-d25b-4c45-a0f6-60ced0c6f8c5/subtitles/s54d0885416d1.vtt",
+    "language": "es",
+    "isForced": false,
+    "isHearingImpaired": false
+  },
+  {
+    "idx": 3,
+    "language": "eng",
+    "title": null,
+    "codec": "subrip",
+    "isDefault": false,
+    "isForced": false,
+    "isHearingImpaired": false,
+    "isText": true,
+    "id": "e3",
+    "source": "embedded",
+    "isImage": false,
+    "url": "/api/video/files/c6f197ab-d25b-4c45-a0f6-60ced0c6f8c5/subtitles/e3.vtt"
+  }
+]

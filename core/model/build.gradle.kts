@@ -8,6 +8,7 @@ kotlin {
 }
 
 dependencies {
+    api(project(":core:playback"))
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

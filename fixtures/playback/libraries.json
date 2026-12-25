@@ -1,0 +1,16 @@
+{
+  "libraries": [
+    {
+      "id": "17283a9a-e532-48e2-9350-aa3f6e1f98c9",
+      "name": "Movies",
+      "kind": "movie",
+      "titles": 4
+    },
+    {
+      "id": "d0f60708-6ed7-4864-948e-5e38b5e86b29",
+      "name": "TV shows",
+      "kind": "series",
+      "titles": 3
+    }
+  ]
+}

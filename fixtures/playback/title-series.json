@@ -1,0 +1,33 @@
+{
+  "id": "67de66c8-47ca-47c6-a979-2048627c6fb2",
+  "kind": "series",
+  "title": "Pioneer One",
+  "year": 2010,
+  "rating": "NR",
+  "images": {
+    "poster": "/api/v1/img?u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw500%2Fp53wbsukyhJ8TieisoeU1zZr9iA.jpg",
+    "backdrop": "/api/v1/img?u=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Fw1280%2FaMUc1h3nXYZnou7P9HRdJgW2zw2.jpg"
+  },
+  "overview": "A Cold War relic returns amid fears of terrorism but turns out to be a forgotten Soviet space mission. What it brings back will have implications for the entire world.",
+  "genres": [
+    "Sci-Fi & Fantasy",
+    "War & Politics",
+    "Drama"
+  ],
+  "runtimeMinutes": null,
+  "addedAt": "2026-10-26T16:35:02.514Z",
+  "seasons": [
+    {
+      "season": 1,
+      "episodes": 6,
+      "playable": 6,
+      "watched": 6
+    }
+  ],
+  "play": {
+    "episodeId": "26299cd2-a404-4913-96b6-e8eb8a1b5d65",
+    "season": 1,
+    "episode": 1,
+    "positionMs": 0
+  }
+}

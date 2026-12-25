@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.util.UUID
 
 data class Muse360UiState(
     val session: StoredServerSession? = null,
@@ -82,12 +83,16 @@ internal class SharedPrefsSessionStore(context: Context) : SessionStore {
     }
 
     override fun save(session: StoredServerSession) {
-        prefs.edit().putString("active_session", MuseJson.encodeToString(session)).apply()
+        prefs.edit().putString("active_session", MuseJson.encodeToString(session)).commit()
     }
 
     override fun clear() {
-        prefs.edit().remove("active_session").apply()
+        prefs.edit().remove("active_session").commit()
     }
+
+    @Synchronized
+    override fun clientDeviceId(): String = prefs.getString("client_device_id", null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString("client_device_id", it).commit() }
 }
 
 class Muse360AppState(private val appContext: Context) {
@@ -136,7 +141,7 @@ class Muse360AppState(private val appContext: Context) {
     fun handleIncomingUri(raw: String) {
         val parsed = PairingUriParser.parse(raw) ?: return
         _uiState.update { it.copy(pendingPairingServer = parsed.serverUrl, pendingPairingCode = parsed.code) }
-        redeemPairing(parsed.serverUrl, parsed.code)
+        redeemPairing(parsed.serverUrl, parsed.code, parsed.pin)
     }
 
     fun probeServer(serverUrl: String) {
@@ -163,10 +168,10 @@ class Muse360AppState(private val appContext: Context) {
         }
     }
 
-    fun redeemPairing(serverUrl: String, code: String) {
+    fun redeemPairing(serverUrl: String, code: String, pin: String? = null) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            runCatching { apiClient.redeemPairingCode(serverUrl, code) }
+            runCatching { apiClient.redeemPairingCode(serverUrl, code, pin) }
                 .onSuccess { session ->
                     _uiState.update {
                         it.copy(

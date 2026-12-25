@@ -1,0 +1,102 @@
+{
+  "titleId": "4a7f5b07-d562-408f-958e-5f04fe2d7ce4",
+  "kind": "movie",
+  "title": "Elephants Dream",
+  "episode": null,
+  "next": null,
+  "fileId": "46bf972b-57d8-406d-8293-1444e028e7c6",
+  "durationMs": 60023,
+  "startPositionMs": 0,
+  "decision": {
+    "fileId": "46bf972b-57d8-406d-8293-1444e028e7c6",
+    "workId": "4a7f5b07-d562-408f-958e-5f04fe2d7ce4",
+    "durationMs": 60023,
+    "decision": "transcode",
+    "reasons": [
+      {
+        "code": "video-codec",
+        "needs": "video",
+        "streamIndex": 0,
+        "message": "The picture is HEVC (H.265), which this browser cannot play."
+      }
+    ],
+    "needs": "video",
+    "convert": {
+      "video": "h264",
+      "height": 720,
+      "videoKbps": 11808,
+      "audio": "copy",
+      "tonemap": false,
+      "burnSubtitleStreamIndex": null
+    },
+    "container": "mkv",
+    "videoStreamIndex": 0,
+    "videoHeight": 720,
+    "canEncode": true,
+    "dolbyVisionOnly": false,
+    "audioStreamIndex": 1,
+    "audio": [
+      {
+        "index": 1,
+        "codec": "aac",
+        "language": null,
+        "title": null,
+        "channels": 1,
+        "isDefault": false,
+        "playable": true,
+        "selectable": true
+      }
+    ],
+    "subtitles": [],
+    "refusal": null,
+    "bitrateKbps": 1645,
+    "mayConvert": true,
+    "selected": {
+      "audioStreamIndex": 1,
+      "subtitleStreamIndex": null
+    },
+    "remembered": {},
+    "quality": {
+      "maxKbps": null,
+      "over": false
+    },
+    "preferences": {
+      "audioLanguage": null,
+      "subtitleLanguage": null,
+      "subtitleMode": "forced",
+      "subtitleBurnIn": "auto",
+      "subtitleSize": "medium",
+      "subtitleColor": "white",
+      "subtitleBackground": "shadow",
+      "homeQualityKbps": null,
+      "remoteQualityKbps": null,
+      "autoPlayNext": true,
+      "skipBackSeconds": 10,
+      "skipForwardSeconds": 30,
+      "skipIntro": "ask",
+      "skipCredits": "ask",
+      "skipRecap": "ask",
+      "skipPreview": "off"
+    }
+  },
+  "playable": true,
+  "stream": {
+    "type": "hls",
+    "url": "/api/v1/video/transcodes/f278010a-8061-4a78-abf2-3809fb75f579/index.m3u8",
+    "transcodeId": "f278010a-8061-4a78-abf2-3809fb75f579",
+    "stopUrl": "/api/v1/video/transcodes/f278010a-8061-4a78-abf2-3809fb75f579",
+    "how": "transcode",
+    "video": "h264",
+    "audio": "copy",
+    "height": 720,
+    "videoKbps": 11808,
+    "audioStreamIndex": 1,
+    "burnSubtitleStreamIndex": null
+  },
+  "subtitlesUrl": "/api/v1/video/files/46bf972b-57d8-406d-8293-1444e028e7c6/subtitles",
+  "session": {
+    "startUrl": "/api/v1/playback/sessions",
+    "fileId": "46bf972b-57d8-406d-8293-1444e028e7c6",
+    "transcodeId": "f278010a-8061-4a78-abf2-3809fb75f579"
+  }
+}
