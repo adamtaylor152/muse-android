@@ -8,8 +8,9 @@ Native Kotlin / Jetpack Compose Material 3 media management companion app for [M
 
 - **Pure Native Kotlin + Jetpack Compose Material 3** (Android API 26+, adaptive phone & tablet navigation).
 - **Gradle Multi-Module Design:**
+  - `:core:playback` — sign-in, the one connection to the server, and the [Muse Playback API](https://github.com/adamtaylor152/muse/blob/main/docs/API.md) client (browse, play, report), tested against recorded answers in `fixtures/playback`. Nothing in it finds or acquires titles.
   - `:core:model` — `kotlinx.serialization` DTOs matching Muse 360's REST API, `PairingUriParser`, and golden contract tests (`fixtures/*.json`).
-  - `:core:network` — OkHttp dual LAN/WAN `Muse360ApiClient` with silent rotating Bearer/Refresh renewal and Cloudflare R2 Edge 2.0 WebP artwork URL rewriting.
+  - `:core:network` — `Muse360ApiClient` for library management and requests, on the connection from `:core:playback`, and Cloudflare R2 Edge 2.0 WebP artwork URL rewriting.
   - `:app` — Tri-Media Lens Obsidian Material 3 UI with Coil 3 artwork loading.
 
 ## Milestone 1 Capabilities
@@ -24,7 +25,7 @@ Native Kotlin / Jetpack Compose Material 3 media management companion app for [M
 
 ```bash
 # Run Kotlin unit & golden contract tests
-./gradlew :core:model:test :core:network:test
+./gradlew :core:playback:test :core:model:test :core:network:test
 
 # Assemble Debug APK
 ./gradlew :app:assembleDebug

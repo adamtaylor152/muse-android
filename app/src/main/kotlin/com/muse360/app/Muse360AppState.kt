@@ -1,6 +1,8 @@
 package com.muse360.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import com.muse360.app.model.AppOfflineSnapshot
 import com.muse360.app.model.BackgroundTaskStatusDto
 import com.muse360.app.model.CalendarEntryDto
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.util.UUID
 
 data class Muse360UiState(
     val session: StoredServerSession? = null,
@@ -82,12 +85,16 @@ internal class SharedPrefsSessionStore(context: Context) : SessionStore {
     }
 
     override fun save(session: StoredServerSession) {
-        prefs.edit().putString("active_session", MuseJson.encodeToString(session)).apply()
+        prefs.edit().putString("active_session", MuseJson.encodeToString(session)).commit()
     }
 
     override fun clear() {
-        prefs.edit().remove("active_session").apply()
+        prefs.edit().remove("active_session").commit()
     }
+
+    @Synchronized
+    override fun clientDeviceId(): String = prefs.getString("client_device_id", null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString("client_device_id", it).commit() }
 }
 
 class Muse360AppState(private val appContext: Context) {
@@ -100,6 +107,16 @@ class Muse360AppState(private val appContext: Context) {
     val uiState: StateFlow<Muse360UiState> = _uiState.asStateFlow()
 
     init {
+        appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = apiClient.connection.networkChanged()
+                override fun onLost(network: Network) = apiClient.connection.networkChanged()
+            },
+        )
+        scope.launch {
+            // The server can end the sign-in too (the device was removed there).
+            apiClient.connection.session.collect { if (it == null && _uiState.value.isSignedIn) forgetSession() }
+        }
         if (_uiState.value.isSignedIn) {
             Muse360SyncWorker.schedule(appContext)
             refreshAll()
@@ -136,7 +153,7 @@ class Muse360AppState(private val appContext: Context) {
     fun handleIncomingUri(raw: String) {
         val parsed = PairingUriParser.parse(raw) ?: return
         _uiState.update { it.copy(pendingPairingServer = parsed.serverUrl, pendingPairingCode = parsed.code) }
-        redeemPairing(parsed.serverUrl, parsed.code)
+        redeemPairing(parsed.serverUrl, parsed.code, parsed.pin)
     }
 
     fun probeServer(serverUrl: String) {
@@ -163,10 +180,10 @@ class Muse360AppState(private val appContext: Context) {
         }
     }
 
-    fun redeemPairing(serverUrl: String, code: String) {
+    fun redeemPairing(serverUrl: String, code: String, pin: String? = null) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            runCatching { apiClient.redeemPairingCode(serverUrl, code) }
+            runCatching { apiClient.redeemPairingCode(serverUrl, code, pin) }
                 .onSuccess { session ->
                     _uiState.update {
                         it.copy(
@@ -188,6 +205,10 @@ class Muse360AppState(private val appContext: Context) {
 
     fun signOut() {
         apiClient.signOut()
+        forgetSession()
+    }
+
+    private fun forgetSession() {
         runCatching { snapshotFile.delete() }
         _uiState.value = Muse360UiState()
     }

@@ -1,0 +1,87 @@
+{
+  "titleId": "f72e9ab0-316a-4841-afba-6e74ad01499d",
+  "kind": "movie",
+  "title": "Big Buck Bunny",
+  "episode": null,
+  "next": null,
+  "fileId": "5d7a96a9-5a95-4562-8544-e56a84f7ed10",
+  "durationMs": 150000,
+  "startPositionMs": 0,
+  "decision": {
+    "fileId": "5d7a96a9-5a95-4562-8544-e56a84f7ed10",
+    "workId": "f72e9ab0-316a-4841-afba-6e74ad01499d",
+    "durationMs": 150000,
+    "decision": "direct play",
+    "reasons": [],
+    "needs": null,
+    "convert": {
+      "video": "copy",
+      "height": null,
+      "videoKbps": null,
+      "audio": "copy",
+      "tonemap": false,
+      "burnSubtitleStreamIndex": null
+    },
+    "container": "mp4",
+    "videoStreamIndex": 0,
+    "videoHeight": 720,
+    "canEncode": true,
+    "dolbyVisionOnly": false,
+    "audioStreamIndex": 1,
+    "audio": [
+      {
+        "index": 1,
+        "codec": "aac",
+        "language": null,
+        "title": null,
+        "channels": 1,
+        "isDefault": true,
+        "playable": true,
+        "selectable": true
+      }
+    ],
+    "subtitles": [],
+    "refusal": null,
+    "bitrateKbps": 2648,
+    "mayConvert": true,
+    "selected": {
+      "audioStreamIndex": 1,
+      "subtitleStreamIndex": null
+    },
+    "remembered": {},
+    "quality": {
+      "maxKbps": null,
+      "over": false
+    },
+    "preferences": {
+      "audioLanguage": null,
+      "subtitleLanguage": null,
+      "subtitleMode": "forced",
+      "subtitleBurnIn": "auto",
+      "subtitleSize": "medium",
+      "subtitleColor": "white",
+      "subtitleBackground": "shadow",
+      "homeQualityKbps": null,
+      "remoteQualityKbps": null,
+      "autoPlayNext": true,
+      "skipBackSeconds": 10,
+      "skipForwardSeconds": 30,
+      "skipIntro": "ask",
+      "skipCredits": "ask",
+      "skipRecap": "ask",
+      "skipPreview": "off"
+    }
+  },
+  "playable": true,
+  "stream": {
+    "type": "file",
+    "url": "/api/v1/video/files/5d7a96a9-5a95-4562-8544-e56a84f7ed10/stream",
+    "signedUrl": "/api/v1/video/signed/5d7a96a9-5a95-4562-8544-e56a84f7ed10?u=viewer&e=1&s=example",
+    "signedUrlExpiresAt": "2026-12-25T22:36:38.000Z"
+  },
+  "subtitlesUrl": "/api/v1/video/files/5d7a96a9-5a95-4562-8544-e56a84f7ed10/subtitles",
+  "session": {
+    "startUrl": "/api/v1/playback/sessions",
+    "fileId": "5d7a96a9-5a95-4562-8544-e56a84f7ed10"
+  }
+}
